@@ -1,0 +1,2 @@
+plugins { id 'com.android.application' version '8.7.3' }
+android { namespace 'it.driveradio.fm'; compileSdk 35; defaultConfig { applicationId 'it.driveradio.fm'; minSdk 23; targetSdk 32; versionCode 1; versionName '0.1' } }
