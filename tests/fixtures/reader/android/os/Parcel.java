@@ -1,0 +1,14 @@
+package android.os;
+/** JVM-only Binder transport fixture, never packaged in the app. */
+public class Parcel {
+    public static int obtained, recycled;
+    public String token;
+    public int result, available = 4;
+    public RuntimeException exception;
+    public static Parcel obtain() { obtained++; return new Parcel(); }
+    public void writeInterfaceToken(String value) { token = value; }
+    public void readException() { if (exception != null) throw exception; }
+    public int dataAvail() { return available; }
+    public int readInt() { return result; }
+    public void recycle() { recycled++; }
+}

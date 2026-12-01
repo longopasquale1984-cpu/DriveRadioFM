@@ -37,7 +37,7 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP/frequency-tests" app/src/main/java/it/driveradio/fm/FmFrequency.java tests/it/driveradio/fm/FmFrequencyTest.java
           java -cp "$RUNNER_TEMP/frequency-tests" it.driveradio.fm.FmFrequencyTest
-      - name: Verify diagnostic-only implementation
+      - name: Verify read-only service access
         run: python3 tools/verify_read_only.py
       - name: Test DEX file inspection against compiled fixture
         run: |
@@ -49,6 +49,10 @@ jobs:
           "$TOOLS/d8" --min-api 23 --output "$RUNNER_TEMP/fixture-dex" "$RUNNER_TEMP/fixture.jar"
           javac -d "$RUNNER_TEMP/inspector-tests" app/src/main/java/it/driveradio/fm/DexInspector.java tests/it/driveradio/fm/DexInspectorTest.java
           java -cp "$RUNNER_TEMP/inspector-tests" it.driveradio.fm.DexInspectorTest "$RUNNER_TEMP/fixture-dex/classes.dex"
+      - name: Test read-only Binder getters with simulated service
+        run: |
+          javac -d "$RUNNER_TEMP/reader-tests" tests/fixtures/reader/android/os/*.java app/src/main/java/it/driveradio/fm/RadioReadPolicy.java app/src/main/java/it/driveradio/fm/RadioFrequencyReader.java tests/it/driveradio/fm/RadioFrequencyReaderTest.java
+          java -cp "$RUNNER_TEMP/reader-tests" it.driveradio.fm.RadioFrequencyReaderTest
       - name: Build APK
         run: gradle :app:assembleDebug
       - name: Verify APK signature and version
@@ -77,7 +81,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v$VERSION"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Firma permanente e controllo aggiornamenti integrato. Per installare e aggiornare Android richiede conferma. La versione 0.1 usava una firma temporanea: il primo passaggio potrebbe richiedere la reinstallazione. Versione solo diagnostica: controlli FM sospesi dopo segnalazione di perdita audio. Legge metadati dai file Jancar senza eseguire codice o inviare comandi ai servizi. Non e una correzione audio verificata. I preferiti esistenti sono conservati nei dati dell app."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Firma permanente e controllo aggiornamenti integrato. Per installare e aggiornare Android richiede conferma. La versione 0.1 usava una firma temporanea: il primo passaggio potrebbe richiedere la reinstallazione. Lettura frequenza e banda solo su pulsante, con verifica dei metadati e senza avvio del servizio. Controlli di sintonia e audio ancora sospesi. Non e una correzione audio verificata. I preferiti esistenti sono conservati nei dati dell app."
           gh release upload "$TAG" "DriveRadioFM-$VERSION.apk" "DriveRadioFM-$VERSION.apk.sha256" --clobber
           gh release edit "$TAG" --latest
       - name: Remove temporary signing material

@@ -1,13 +1,13 @@
-# DriveRadio FM
+# DriveRadio FM 0.6
 
-## Current release: 0.5 — diagnostic only
+Diagnostic build for the installed Jancar radio. Tuning and audio controls remain disabled.
 
-Radio controls are suspended following a report of audio loss with 0.4. This release is **not a verified audio fix**. Use the original radio for listening.
+- File inspection still reads DEX bytes without loading vendor classes.
+- The new button validates installed interface metadata, then binds explicitly to `com.jancar.services.radio.RadioService` with flags `0` (no auto-create).
+- It checks the live Binder descriptor, then calls only `getFreq` (4) and `getBand` (6), without parameters. No open, close, callback registration, mute, unmute, source selection, or retuning.
+- One user-triggered read, 12-second UI timeout, no polling or automatic retries. Connection unregisters after the read or when leaving the activity. A hung Binder call cannot be cancelled by Android; new reads are blocked until the worker returns.
+- Frequency raw value and band code are shown. MHz conversions are labelled as needing verification against the original radio.
+- Vendor onBind/onUnbind implementation may have side effects: hardware behavior is not verified by a successful build or JVM tests. This is not a verified audio fix.
+- No boot receiver, background service, Home replacement, firmware, MCU, CANBus, or startup-setting changes. Existing preset data is retained.
 
-The diagnostic screen reads the installed Jancar APKs and shared Java archives as ZIP/DEX bytes. It does not start or bind vendor services, send broadcasts or Binder transactions, dynamically load vendor code, run shell commands, or modify hardware configuration. It does not automatically check for updates or transmit diagnostic results. The update menu remains available on request.
-
-Tap **Leggi interfaccia audio**, then photograph page 1. The report shows package versions, discovered AIDL method declarations, descriptors, and transaction constants when readable. Missing results and conflicting definitions are explicitly reported. Knowing the metadata alone does not establish hardware compatibility.
-
-Existing preferences are retained when upgrading in place. The 0.4 favorites screen is temporarily unavailable; no saved favorite data is deleted by 0.5. If the application was uninstalled, Android may already have removed its data.
-
-CI checks the absence of vendor-control calls, exercises DEX metadata parsing against a compiled synthetic fixture, builds the APK, verifies the permanent signing certificate, and publishes versioned assets with SHA-256 checksums. No hardware behavior has been validated by these checks.
+Install over 0.5. Open the original radio, return to DriveRadio and press **Leggi frequenza attuale**. Compare the raw frequency with the original radio, then change station in the original app and read again. Report any audio change.
