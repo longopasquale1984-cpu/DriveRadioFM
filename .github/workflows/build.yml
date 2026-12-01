@@ -1,10 +1,13 @@
-name: Build diagnostic APK
+name: Build and publish signed APK
 on:
   push:
     branches: [main]
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: driveradio-release
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -18,23 +21,49 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Verify preinstalled Android SDK
-        run: |
-          test -d "$ANDROID_HOME/platforms/android-35"
-          ls "$ANDROID_HOME/build-tools"
-      - name: Restore persistent signing key
+        run: test -d "$ANDROID_HOME/platforms/android-35"
+      - name: Restore and verify permanent signing key
         env:
           SIGNING_KEY: ${{ secrets.DRIVERADIO_KEYSTORE }}
         run: |
+          set -euo pipefail
+          umask 077
           mkdir -p ~/.android
-          if [ -z "$SIGNING_KEY" ]; then
-            echo "Missing DRIVERADIO_KEYSTORE repository secret; refusing to publish with a random signing key."
-            exit 1
-          fi
-          printf '%s' "$SIGNING_KEY" | base64 -d > ~/.android/debug.keystore
-      - run: gradle :app:assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk DriveRadioFM-0.2.apk
-      - env:
-          GH_TOKEN: ${{ github.token }}
+          test -n "$SIGNING_KEY" || { echo "Missing DRIVERADIO_KEYSTORE"; exit 1; }
+          printf '%s' "$SIGNING_KEY" | base64 --decode > ~/.android/debug.keystore
+          keytool -exportcert -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -file "$RUNNER_TEMP/signer.der"
+          echo "2b0b050740647e8fa2abb5da5916c9363c58501633e3accd009525ea14046ad7  $RUNNER_TEMP/signer.der" | sha256sum --check
+      - name: Build APK
+        run: gradle :app:assembleDebug
+      - name: Verify APK signature and version
+        id: apk
         run: |
-          gh release view v0.2 >/dev/null 2>&1 || gh release create v0.2 --title "DriveRadio FM 0.2" --notes "Controllo aggiornamenti integrato; diagnostica in sola lettura."
-          gh release upload v0.2 DriveRadioFM-0.2.apk --clobber
+          set -euo pipefail
+          TOOLS="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-signature.txt"
+          grep -q '2b0b050740647e8fa2abb5da5916c9363c58501633e3accd009525ea14046ad7' "$RUNNER_TEMP/apk-signature.txt"
+          BADGING="$("$TOOLS/aapt" dump badging "$APK" | head -1)"
+          VERSION="$(printf '%s' "$BADGING" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")"
+          CODE="$(printf '%s' "$BADGING" | sed -n "s/.*versionCode='\([^']*\)'.*/\1/p")"
+          test -n "$VERSION"
+          test -n "$CODE"
+          printf '%s' "$BADGING" | grep -q "name='it.driveradio.fm'"
+          cp "$APK" "DriveRadioFM-$VERSION.apk"
+          sha256sum "DriveRadioFM-$VERSION.apk" > "DriveRadioFM-$VERSION.apk.sha256"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+      - name: Publish verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.apk.outputs.version }}
+          CODE: ${{ steps.apk.outputs.code }}
+        run: |
+          set -euo pipefail
+          TAG="v$VERSION"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Firma permanente e controllo aggiornamenti integrato. Per installare e aggiornare Android richiede conferma. La versione 0.1 usava una firma temporanea: il primo passaggio potrebbe richiedere la reinstallazione. Diagnostica in sola lettura."
+          gh release upload "$TAG" "DriveRadioFM-$VERSION.apk" "DriveRadioFM-$VERSION.apk.sha256" --clobber
+          gh release edit "$TAG" --latest
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -f ~/.android/debug.keystore "$RUNNER_TEMP/signer.der"
