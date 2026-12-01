@@ -21,10 +21,20 @@ jobs:
         run: |
           test -d "$ANDROID_HOME/platforms/android-35"
           ls "$ANDROID_HOME/build-tools"
+      - name: Restore persistent signing key
+        env:
+          SIGNING_KEY: ${{ secrets.DRIVERADIO_KEYSTORE }}
+        run: |
+          mkdir -p ~/.android
+          if [ -z "$SIGNING_KEY" ]; then
+            echo "Missing DRIVERADIO_KEYSTORE repository secret; refusing to publish with a random signing key."
+            exit 1
+          fi
+          printf '%s' "$SIGNING_KEY" | base64 -d > ~/.android/debug.keystore
       - run: gradle :app:assembleDebug
-      - run: cp app/build/outputs/apk/debug/app-debug.apk DriveRadioFM-0.1.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk DriveRadioFM-0.2.apk
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view v0.1 >/dev/null 2>&1 || gh release create v0.1 --title "DriveRadio FM 0.1" --notes "Diagnostica in sola lettura; nessun controllo FM ancora."
-          gh release upload v0.1 DriveRadioFM-0.1.apk --clobber
+          gh release view v0.2 >/dev/null 2>&1 || gh release create v0.2 --title "DriveRadio FM 0.2" --notes "Controllo aggiornamenti integrato; diagnostica in sola lettura."
+          gh release upload v0.2 DriveRadioFM-0.2.apk --clobber
