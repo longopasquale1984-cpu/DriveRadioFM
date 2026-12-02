@@ -3,10 +3,11 @@ package android.os;
 public class Parcel {
     public static int obtained, recycled;
     public String token;
-    public int result, available = 4;
+    public int result, available = 4, writtenInt;
     public RuntimeException exception;
     public static Parcel obtain() { obtained++; return new Parcel(); }
     public void writeInterfaceToken(String value) { token = value; }
+    public void writeInt(int value) { writtenInt = value; }
     public void readException() { if (exception != null) throw exception; }
     public int dataAvail() { return available; }
     public int readInt() { return result; }

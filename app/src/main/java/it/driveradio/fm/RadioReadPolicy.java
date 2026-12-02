@@ -21,10 +21,17 @@ final class RadioReadPolicy {
             throw new IllegalArgumentException("Interfaccia diversa o incompleta: lettura live non eseguita");
         }
     }
+    static void validateTuning(DexInspector info) {
+        validate(info.descriptors, info.transactions, info.methods);
+        String stub = "Lcom/jancar/services/radio/IRadio$Stub;";
+        List<String> signatures = info.methods.get("Lcom/jancar/services/radio/IRadio;");
+        if (!"3".equals(info.transactions.get(stub + "#setFreq")) || !signatures.contains("setFreq(I) → V"))
+            throw new IllegalArgumentException("Comando setFreq non verificato nei file: sintonia non eseguita");
+    }
     static String formatFrequency(int raw) {
         double mhz;
         if (raw >= 8750 && raw <= 10800) mhz = raw / 100.0;
-        else if (raw >= 87500 && raw <= 108000) mhz = raw / 1000.0;
+        else if (raw >= 87500 && raw <= 108000) return String.format(Locale.ROOT, "%.2f MHz", raw / 1000.0);
         else if (raw >= 87500000 && raw <= 108000000) mhz = raw / 1000000.0;
         else return "Formato non riconosciuto (nessuna conversione)";
         return String.format(Locale.ROOT, "%.2f MHz (conversione da verificare)", mhz);

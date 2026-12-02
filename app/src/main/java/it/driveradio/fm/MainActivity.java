@@ -11,11 +11,14 @@ import java.io.*;
 import java.util.*;
 import java.util.zip.*;
 
-/** Diagnostic recovery build: vendor APKs are inspected strictly as file bytes. */
+/** Experimental direct tuning after firmware metadata and live-unit validation. */
 public class MainActivity extends Activity {
     private static final int PAGE_LINES = 13, MAX_DEX_BYTES = 24 * 1024 * 1024;
     private TextView output, counter;
-    private Button analyze, readFrequency;
+    private Button analyze, readFrequency, tuneFrequency;
+    private TextView frequencyValue;
+    private Integer lastReadKhz;
+    private java.util.concurrent.atomic.AtomicBoolean activeCancellation;
     private TextView liveStatus;
     private volatile DexInspector lastInspection;
     private final Handler liveHandler = new Handler(Looper.getMainLooper());
@@ -35,11 +38,15 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(0xff101924);
         getWindow().setNavigationBarColor(0xff101924);
         LinearLayout root = new LinearLayout(this); root.setOrientation(1);
-        root.setPadding(20, 12, 20, 12); root.setBackgroundColor(0xff101924); setContentView(root);
-        TextView title = label("DriveRadio FM 0.6 — Lettura frequenza", 24); root.addView(title);
-        TextView notice = label("Sintonia e audio sospesi. Il pulsante legge frequenza e banda dal servizio già attivo, senza avviarlo. Non modifica impostazioni di avvio.", 15);
+        root.setPadding(20, 12, 20, 12); root.setBackgroundColor(0xff101924); ScrollView mainScroll = new ScrollView(this); mainScroll.setFillViewport(true); mainScroll.addView(root); setContentView(mainScroll);
+        TextView title = label("DriveRadio FM 0.7 — Prova sintonia", 24); root.addView(title);
+        TextView notice = label("Prova sintonia diretta. Usa il servizio radio già attivo; non invia comandi di apertura, chiusura o mute. Apri prima la radio originale.", 15);
         root.addView(notice);
-        readFrequency = new Button(this); readFrequency.setText("Leggi frequenza attuale"); root.addView(readFrequency);
+        frequencyValue = label("— MHz", 42); root.addView(frequencyValue);
+        LinearLayout radioButtons = new LinearLayout(this);
+        readFrequency = new Button(this); readFrequency.setText("Leggi frequenza attuale"); radioButtons.addView(readFrequency, new LinearLayout.LayoutParams(0, -2, 1));
+        tuneFrequency = new Button(this); tuneFrequency.setText("Cambia frequenza (prova)"); radioButtons.addView(tuneFrequency, new LinearLayout.LayoutParams(0, -2, 1)); root.addView(radioButtons);
+        tuneFrequency.setOnClickListener(v -> showTuneDialog());
         readFrequency.setOnClickListener(v -> readLiveFrequency());
         liveStatus = label("Apri prima la radio originale, torna qui e premi Leggi frequenza attuale. Nessun collegamento automatico.", 16);
         root.addView(liveStatus);
@@ -56,7 +63,7 @@ public class MainActivity extends Activity {
         next.setOnClickListener(v -> { if (page + 1 < pages.size()) { page++; render(); } });
         ScrollView scroll = new ScrollView(this); output = label("", 17); output.setTypeface(Typeface.MONOSPACE);
         output.setTextIsSelectable(true); scroll.addView(output);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 380));
         LinearLayout bottom = new LinearLayout(this);
         Button copy = new Button(this); copy.setText("Copia risultato"); bottom.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         copy.setOnClickListener(v -> {
@@ -69,7 +76,7 @@ public class MainActivity extends Activity {
             if (which == 0) updater.check(true); else updater.install();
         }).show()); root.addView(bottom);
         if (state != null && state.getStringArrayList("pages") != null) { pages = state.getStringArrayList("pages"); page = state.getInt("page", 0); }
-        if (pages.isEmpty()) pages.add("Premi Leggi interfaccia audio.\n\nAl termine fotografa la pagina 1.\nSe ci sono altre pagine utili, puoi scorrerle con Dopo.\n\nQuesta versione non cambia stazione né gestisce l’audio. La lettura live parte solo dal relativo pulsante.\nNon trasmette i risultati su Internet.");
+        if (pages.isEmpty()) pages.add("Premi Leggi interfaccia audio.\n\nAl termine fotografa la pagina 1.\nSe ci sono altre pagine utili, puoi scorrerle con Dopo.\n\nLa lettura parte dal relativo pulsante. Cambia frequenza invia una sola richiesta di sintonia diretta; i comandi audio restano esclusi.\nNon trasmette i risultati su Internet.");
         render();
     }
     private TextView label(String value, int size) {
@@ -83,7 +90,7 @@ public class MainActivity extends Activity {
     }
     private void inspect() {
         if (running || liveBusy) return;
-        running = true; analyze.setEnabled(false); readFrequency.setEnabled(false); analyze.setText("Lettura file in corso…");
+        running = true; analyze.setEnabled(false); readFrequency.setEnabled(false); tuneFrequency.setEnabled(false); analyze.setText("Lettura file in corso…");
         new Thread(() -> {
             ArrayList<String> result;
             try { result = collect(); }
@@ -92,7 +99,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 running = false;
                 if (isFinishing() || isDestroyed()) return;
-                pages = finished; page = 0; render(); analyze.setEnabled(true); readFrequency.setEnabled(true); analyze.setText("Ripeti lettura interfaccia audio");
+                pages = finished; page = 0; render(); analyze.setEnabled(true); readFrequency.setEnabled(true); tuneFrequency.setEnabled(true); analyze.setText("Ripeti lettura interfaccia audio");
             });
         }, "JancarFileInspector").start();
     }
@@ -139,7 +146,7 @@ public class MainActivity extends Activity {
             } catch (Exception e) { details.add("Non letto " + new File(source).getName() + ": " + e.getClass().getSimpleName()); }
         }
         ArrayList<String> lines = new ArrayList<>();
-        lines.add("DRIVERADIO 0.6 / METADATI DA FILE");
+        lines.add("DRIVERADIO 0.7 / METADATI DA FILE");
         lines.add("Android SDK " + Build.VERSION.SDK_INT + " · " + Build.HARDWARE);
         lines.addAll(packageSummary);
         lines.add("Interfacce trovate: " + info.methods.size());
@@ -167,16 +174,38 @@ public class MainActivity extends Activity {
         lastInspection = info;
         return result;
     }
-    private void readLiveFrequency() {
+    private void showTuneDialog() {
+        if (running || liveBusy) return;
+        EditText input = new EditText(this); input.setSingleLine(true);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        input.setHint("Esempio: 105.3 MHz");
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8)});
+        if (lastReadKhz != null) input.setText(FmFrequency.format(lastReadKhz / 10));
+        LinearLayout body = new LinearLayout(this); body.setOrientation(1); body.setPadding(24, 8, 24, 8);
+        TextView instruction = new TextView(this); instruction.setText("Scegli una frequenza diversa da quella attuale. La prova cambia stazione, poi rilegge la frequenza. Verifica anche che l’audio continui.");
+        body.addView(instruction); body.addView(input);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Prova di sintonia FM").setView(body)
+            .setPositiveButton("Sintonizza", null).setNegativeButton("Annulla", null).create();
+        dialog.setOnShowListener(v -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
+            try {
+                int target = FmFrequency.parse(input.getText().toString()) * 10;
+                dialog.dismiss(); requestFrequency(target);
+            } catch (RuntimeException e) { input.setError("Inserisci 87.5–108.0 MHz, a passi di 0.1."); }
+        })); dialog.show();
+    }
+    private void readLiveFrequency() { requestFrequency(null); }
+    private void requestFrequency(final Integer targetKhz) {
         if (running || liveBusy) return;
         if (liveWorkerActive.get()) {
             liveStatus.setText("La precedente chiamata al servizio non è ancora terminata. Nessuna nuova richiesta inviata."); return;
         }
-        liveBusy = true; analyze.setEnabled(false); readFrequency.setEnabled(false);
+        liveBusy = true; analyze.setEnabled(false); readFrequency.setEnabled(false); tuneFrequency.setEnabled(false);
         final int generation = ++liveGeneration;
+        final java.util.concurrent.atomic.AtomicBoolean cancelled = new java.util.concurrent.atomic.AtomicBoolean();
+        activeCancellation = cancelled;
         liveStatus.setText("Verifica interfaccia nei file Jancar…");
         liveTimeout = () -> {
-            if (generation == liveGeneration) finishLive("Tempo scaduto. Servizio non collegato o non rispondente. Nessun tentativo di avvio o comando audio eseguito.");
+            if (generation == liveGeneration) finishLive("Tempo scaduto. Nessuna ripetizione automatica. Se hai richiesto la sintonia, verifica la stazione sulla radio originale.");
         };
         liveHandler.postDelayed(liveTimeout, 12000);
         new Thread(() -> {
@@ -184,30 +213,45 @@ public class MainActivity extends Activity {
                 collect();
                 DexInspector info = lastInspection;
                 RadioReadPolicy.validate(info.descriptors, info.transactions, info.methods);
-                runOnUiThread(() -> { if (generation == liveGeneration && !isDestroyed()) connectForReading(generation); });
+                if (targetKhz != null) RadioReadPolicy.validateTuning(info);
+                runOnUiThread(() -> { if (generation == liveGeneration && !isDestroyed()) connectForReading(generation, targetKhz, cancelled); });
             } catch (Exception e) {
                 runOnUiThread(() -> { if (generation == liveGeneration && !isDestroyed()) finishLive("Lettura non eseguita: " + e.getMessage()); });
             }
         }, "JancarReadValidation").start();
     }
-    private void connectForReading(final int generation) {
+    private void connectForReading(final int generation, final Integer targetKhz, final java.util.concurrent.atomic.AtomicBoolean cancelled) {
         liveStatus.setText("Collegamento al servizio radio già attivo…");
         liveConnection = new ServiceConnection() {
             @Override public void onServiceConnected(ComponentName name, IBinder binder) {
                 if (generation != liveGeneration) return;
                 if (!liveWorkerActive.compareAndSet(false, true)) { finishLive("Una lettura è ancora in corso."); return; }
-                liveStatus.setText("Lettura getFreq e getBand…");
+                liveStatus.setText(targetKhz == null ? "Lettura getFreq e getBand…" : "Prova di sintonia e rilettura…");
                 new Thread(() -> {
                     String result;
+                    int[] readValues = null;
                     try {
-                        int[] values = RadioFrequencyReader.read(binder);
+                        if (cancelled.get()) throw new IllegalStateException("Operazione annullata");
+                        int[] values = targetKhz == null ? RadioFrequencyReader.read(binder) : RadioTuningProbe.tune(binder, targetKhz, cancelled);
+                        readValues = values;
                         result = "Risposta ricevuta: " + RadioReadPolicy.formatFrequency(values[0])
                             + "\ngetFreq grezzo = " + values[0] + " · getBand = " + values[1]
-                            + "\nLettura singola completata. Cambia stazione dalla radio originale e ripeti per confrontare.";
+                            + (targetKhz == null ? "\nLettura singola completata."
+                                : "\nRichiesta: " + RadioReadPolicy.formatFrequency(targetKhz)
+                                    + (values[0] == targetKhz && values[1] == 1 ? "\nFrequenza richiesta riletta dal servizio. Verifica audio e stazione ascoltata."
+                                        : "\nIl servizio non restituisce ancora la frequenza richiesta. Premi Leggi frequenza e confronta la radio originale."));
                     } catch (Exception e) { result = "Lettura non riuscita: " + e.getClass().getSimpleName() + " — " + e.getMessage(); }
                     finally { liveWorkerActive.set(false); }
                     final String message = result;
-                    runOnUiThread(() -> { if (generation == liveGeneration && !isDestroyed()) finishLive(message); });
+                    final int[] actual = readValues;
+                    runOnUiThread(() -> {
+                        if (generation == liveGeneration && !isDestroyed()) {
+                            if (actual != null && actual[1] == 1 && actual[0] >= 87500 && actual[0] <= 108000) {
+                                lastReadKhz = actual[0]; frequencyValue.setText(String.format(Locale.ROOT, "%.2f MHz", actual[0] / 1000.0));
+                            } else { lastReadKhz = null; frequencyValue.setText("— MHz"); }
+                            finishLive(message);
+                        }
+                    });
                 }, "JancarFrequencyRead").start();
             }
             @Override public void onServiceDisconnected(ComponentName name) {
@@ -229,16 +273,17 @@ public class MainActivity extends Activity {
     }
     private void finishLive(String message) {
         ++liveGeneration;
+        if (activeCancellation != null) activeCancellation.set(true);
         if (liveTimeout != null) liveHandler.removeCallbacks(liveTimeout);
         // Unregister this connection only. Never invoke IRadio.close or any audio method.
         if (liveConnection != null) {
             try { unbindService(liveConnection); } catch (IllegalArgumentException ignored) { }
         }
         liveConnection = null; liveBound = false; liveBusy = false;
-        readFrequency.setEnabled(true); analyze.setEnabled(!running); liveStatus.setText(message);
+        readFrequency.setEnabled(true); tuneFrequency.setEnabled(true); analyze.setEnabled(!running); liveStatus.setText(message);
     }
     @Override protected void onStop() {
-        if (liveBusy || liveConnection != null) finishLive("Lettura interrotta all’uscita dalla schermata. Nessun comando audio inviato.");
+        if (liveBusy || liveConnection != null) finishLive("Operazione interrotta all’uscita. Nessuna nuova richiesta; verifica la stazione dalla radio originale.");
         super.onStop();
     }
     @Override protected void onSaveInstanceState(Bundle state) {

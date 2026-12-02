@@ -1,4 +1,4 @@
-"""Guard the diagnostic app: only two reviewed getters and a flags-zero binding."""
+"""Guard the diagnostic app: two reviewed getters, one explicit tuning request, and a flags-zero binding."""
 from pathlib import Path
 import re
 
@@ -18,12 +18,18 @@ for path in source_dir.rglob('*.java'):
     if re.search(r'\.\s*transact\s*\(', source):
         expected = ['service.transact(RadioReadPolicy.GET_FREQUENCY, request, reply, 0)',
                     'service.transact(RadioReadPolicy.GET_BAND, request, reply, 0)']
-        if path.name != 'RadioFrequencyReader.java' or re.findall(r'service\.transact\([^)]*\)', source) != expected:
-            raise SystemExit(f'Unexpected transaction in {path}')
+        actual = re.findall(r'service\.transact\([^)]*\)', source)
+        if path.name == 'RadioFrequencyReader.java':
+            valid = actual == expected
+        elif path.name == 'RadioTuningProbe.java':
+            valid = actual == ['service.transact(SET_FREQUENCY, request, reply, 0)'] and 'SET_FREQUENCY = 3;' in source
+        else:
+            valid = False
+        if not valid: raise SystemExit(f'Unexpected transaction in {path}')
 policy = (source_dir / 'it/driveradio/fm/RadioReadPolicy.java').read_text()
 if 'GET_FREQUENCY = 4;' not in policy or 'GET_BAND = 6;' not in policy:
     raise SystemExit('Reviewed getter transaction IDs changed')
 manifest = Path('app/src/main/AndroidManifest.xml').read_text()
 if re.search(r'<(?:service|receiver)\b', manifest):
     raise SystemExit('Diagnostic APK must not declare background services or receivers')
-print('Read-only checks passed: two getters, flags-zero manual binding, no tuning/audio/startup commands')
+print('Constrained-service checks passed: two getters, one explicit setFreq, no audio/session/startup commands')

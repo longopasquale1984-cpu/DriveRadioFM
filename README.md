@@ -1,13 +1,17 @@
-# DriveRadio FM 0.6
+# DriveRadio FM 0.7 — direct tuning probe
 
-Diagnostic build for the installed Jancar radio. Tuning and audio controls remain disabled.
+The user verified 0.6 reads 105300 and 102800 as 105.30 and 102.80 MHz, band 1, with uninterrupted audio in the first test.
 
-- File inspection still reads DEX bytes without loading vendor classes.
-- The new button validates installed interface metadata, then binds explicitly to `com.jancar.services.radio.RadioService` with flags `0` (no auto-create).
-- It checks the live Binder descriptor, then calls only `getFreq` (4) and `getBand` (6), without parameters. No open, close, callback registration, mute, unmute, source selection, or retuning.
-- One user-triggered read, 12-second UI timeout, no polling or automatic retries. Connection unregisters after the read or when leaving the activity. A hung Binder call cannot be cancelled by Android; new reads are blocked until the worker returns.
-- Frequency raw value and band code are shown. MHz conversions are labelled as needing verification against the original radio.
-- Vendor onBind/onUnbind implementation may have side effects: hardware behavior is not verified by a successful build or JVM tests. This is not a verified audio fix.
-- No boot receiver, background service, Home replacement, firmware, MCU, CANBus, or startup-setting changes. Existing preset data is retained.
+0.7 adds one explicit manual tuning request through the installed IRadio service. This is an experimental hardware test, not a verified audio fix.
 
-Install over 0.5. Open the original radio, return to DriveRadio and press **Leggi frequenza attuale**. Compare the raw frequency with the original radio, then change station in the original app and read again. Report any audio change.
+- Installed DEX metadata must match getFreq 4, getBand 6, setFreq 3 and their exact signatures. Vendor code is never loaded.
+- Binding uses flags 0, without auto-creating the service. Start the original radio first.
+- Read current frequency/band first. Refuse tuning unless band is 1 and the current frequency uses the confirmed kHz scale.
+- Accept only 87.5–108.0 MHz, 0.1 MHz steps. Send exactly one setFreq, only after the user presses Sintonizza.
+- Read back frequency/band once. Display that result, not the requested value. A matching value does not verify audible reception.
+- No open, close, mute, unmute, source selection, band changes, scanning, callbacks, boot receiver, polling, automatic retry or hardware-configuration writes.
+- Cancel pending work on leaving or timeout. In-flight synchronous Binder calls cannot be revoked. Cancellation is checked again after the initial read and immediately before tuning.
+- Firmware onBind/onUnbind or setter behavior still needs hardware verification. MCU, CANBus, firmware and boot settings are not modified by the app.
+- Existing favorites remain in app storage. Diagnostic file inspection remains available.
+
+Install over 0.6. Open original radio and leave it playing, return to DriveRadio, read frequency, then choose a different known frequency using Cambia frequenza (prova). Compare readback and audio. No need to resend all diagnostic pages.
