@@ -31,16 +31,23 @@ public class MainActivity extends Activity {
     private int page;
     private volatile boolean running;
     private Updater updater;
+    private boolean awaitingOriginalReturn;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         updater = new Updater(this);
         getWindow().setStatusBarColor(0xff101924);
         getWindow().setNavigationBarColor(0xff101924);
+        LinearLayout screen = new LinearLayout(this); screen.setOrientation(1);
+        screen.setPadding(20, 12, 20, 12); screen.setBackgroundColor(0xff101924); setContentView(screen);
+        TextView title = label("DriveRadio FM 0.9 — Avvio assistito", 24); screen.addView(title);
+        LinearLayout shortcuts = new LinearLayout(this); screen.addView(shortcuts);
+        Button activateFm = new Button(this); activateFm.setText("Attiva FM"); shortcuts.addView(activateFm, new LinearLayout.LayoutParams(0, -2, 1));
+        activateFm.setOnClickListener(v -> activateOriginalRadio());
         LinearLayout root = new LinearLayout(this); root.setOrientation(1);
-        root.setPadding(20, 12, 20, 12); root.setBackgroundColor(0xff101924); ScrollView mainScroll = new ScrollView(this); mainScroll.setFillViewport(true); mainScroll.addView(root); setContentView(mainScroll);
-        TextView title = label("DriveRadio FM 0.8 — Prova radio originale", 24); root.addView(title);
-        TextView notice = label("Sintonia tramite la radio originale. Il valore letto dal servizio non conferma da solo la stazione ascoltata. Apri prima la radio originale.", 15);
+        ScrollView mainScroll = new ScrollView(this); mainScroll.setFillViewport(true); mainScroll.addView(root);
+        screen.addView(mainScroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView notice = label("Se non senti audio: Attiva FM apre la radio originale. Quando suona, premi Indietro per tornare qui. DriveRadio non avvia automaticamente la radio all’accensione.", 15);
         root.addView(notice);
         root.addView(label("Valore restituito dal servizio", 14));
         frequencyValue = label("— MHz", 42); root.addView(frequencyValue);
@@ -49,7 +56,7 @@ public class MainActivity extends Activity {
         tuneFrequency = new Button(this); tuneFrequency.setText("Cambia frequenza (prova)"); radioButtons.addView(tuneFrequency, new LinearLayout.LayoutParams(0, -2, 1)); root.addView(radioButtons);
         tuneFrequency.setOnClickListener(v -> showTuneDialog());
         readFrequency.setOnClickListener(v -> readLiveFrequency());
-        liveStatus = label("Apri prima la radio originale, torna qui e premi Leggi valore radio. Nessun collegamento automatico.", 16);
+        liveStatus = label("Per iniziare premi Attiva FM, attendi l’audio e torna con Indietro. Poi puoi leggere il valore o cambiare frequenza.", 16);
         root.addView(liveStatus);
         analyze = new Button(this); analyze.setText("Leggi interfaccia audio"); root.addView(analyze);
         analyze.setOnClickListener(v -> inspect());
@@ -72,13 +79,37 @@ public class MainActivity extends Activity {
             ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("DriveRadio diagnosi", all.toString()));
             Toast.makeText(this, "Risultato copiato", Toast.LENGTH_SHORT).show();
         });
-        Button update = new Button(this); update.setText("Aggiornamenti"); bottom.addView(update, new LinearLayout.LayoutParams(0, -2, 1));
+        Button update = new Button(this); update.setText("Aggiornamenti"); shortcuts.addView(update, new LinearLayout.LayoutParams(0, -2, 1));
         update.setOnClickListener(v -> new AlertDialog.Builder(this).setItems(new String[]{"Controlla aggiornamenti", "Installa APK scaricato"}, (d, which) -> {
             if (which == 0) updater.check(true); else updater.install();
         }).show()); root.addView(bottom);
+        if (state != null) awaitingOriginalReturn = state.getBoolean("awaitingOriginalReturn", false);
         if (state != null && state.getStringArrayList("pages") != null) { pages = state.getStringArrayList("pages"); page = state.getInt("page", 0); }
         if (pages.isEmpty()) pages.add("Premi Leggi interfaccia audio.\n\nAl termine fotografa la pagina 1.\nSe ci sono altre pagine utili, puoi scorrerle con Dopo.\n\nLa lettura parte dal relativo pulsante. Cambia frequenza invia una sola richiesta al servizio della radio originale; i comandi audio restano esclusi.\nNon trasmette i risultati su Internet.");
         render();
+    }
+    private void activateOriginalRadio() {
+        if (liveBusy || running || liveWorkerActive.get()) {
+            Toast.makeText(this, "Attendi la fine dell’operazione in corso", Toast.LENGTH_LONG).show(); return;
+        }
+        try {
+            Intent launch = getPackageManager().getLaunchIntentForPackage(OriginalFmRequest.PACKAGE);
+            if (launch == null) throw new IllegalStateException("App radio originale non trovata");
+            // Launch only the installed OEM app, from an explicit tap. No hidden audio commands.
+            awaitingOriginalReturn = true;
+            liveStatus.setText("Apro la radio originale. Quando senti audio, premi Indietro per tornare a DriveRadio.");
+            startActivity(launch);
+        } catch (Exception e) {
+            awaitingOriginalReturn = false;
+            liveStatus.setText("Avvio radio non riuscito: " + e.getMessage());
+        }
+    }
+    @Override protected void onResume() {
+        super.onResume();
+        if (awaitingOriginalReturn && liveStatus != null) {
+            awaitingOriginalReturn = false;
+            liveStatus.setText("Se senti la radio, puoi cambiare frequenza qui. Se resta muta, DriveRadio non ha conferma dell’attivazione: segnalami cosa succede.");
+        }
     }
     private TextView label(String value, int size) {
         TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(0xffedf5ff);
@@ -147,7 +178,7 @@ public class MainActivity extends Activity {
             } catch (Exception e) { details.add("Non letto " + new File(source).getName() + ": " + e.getClass().getSimpleName()); }
         }
         ArrayList<String> lines = new ArrayList<>();
-        lines.add("DRIVERADIO 0.8 / METADATI DA FILE");
+        lines.add("DRIVERADIO 0.9 / METADATI DA FILE");
         lines.add("Android SDK " + Build.VERSION.SDK_INT + " · " + Build.HARDWARE);
         lines.addAll(packageSummary);
         lines.add("Interfacce trovate: " + info.methods.size());
@@ -328,6 +359,6 @@ public class MainActivity extends Activity {
         super.onStop();
     }
     @Override protected void onSaveInstanceState(Bundle state) {
-        super.onSaveInstanceState(state); state.putStringArrayList("pages", pages); state.putInt("page", page);
+        super.onSaveInstanceState(state); state.putBoolean("awaitingOriginalReturn", awaitingOriginalReturn); state.putStringArrayList("pages", pages); state.putInt("page", page);
     }
 }
