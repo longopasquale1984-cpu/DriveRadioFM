@@ -1,17 +1,20 @@
-"""Guard the diagnostic app: two reviewed getters, one explicit tuning request, and a flags-zero binding."""
+"""Guard the diagnostic app: two reviewed getters, one explicit OEM tuning request, and a flags-zero binding."""
 from pathlib import Path
 import re
 
 source_dir = Path('app/src/main/java')
 for path in source_dir.rglob('*.java'):
     source = path.read_text()
-    for pattern in [r'\b(?:startService|startForegroundService|sendBroadcast|sendOrderedBroadcast|loadClass)\s*\(',
+    for pattern in [r'\b(?:startForegroundService|sendBroadcast|sendOrderedBroadcast|loadClass)\s*\(',
                     r'\b(?:DexClassLoader|PathClassLoader|ProcessBuilder)\b',
                     r'Class\s*\.\s*forName\s*\(', r'Runtime\s*\.\s*getRuntime\s*\(',
                     r'System\s*\.\s*load(?:Library)?\s*\(']:
         if re.search(pattern, source): raise SystemExit(f'Forbidden vendor-control capability in {path}: {pattern}')
-    if 'fmradio.freq.valid' in source or 'fmradio.seek.' in source:
+    if ('fmradio.freq.valid' in source and path.name != 'OriginalFmRequest.java') or 'fmradio.seek.' in source:
         raise SystemExit(f'FM command remains in {path}')
+    if re.search(r'\bstartService\s*\(', source):
+        if path.name != 'MainActivity.java' or re.findall(r'\bstartService\([^)]*\)', source) != ['startService(command)']:
+            raise SystemExit(f'Unexpected service command in {path}')
     if re.search(r'\bbindService\s*\(', source):
         if path.name != 'MainActivity.java' or re.findall(r'\bbindService\s*\([^;]+;', source) != ['bindService(request, liveConnection, 0);']:
             raise SystemExit(f'Unexpected service binding in {path}')
@@ -21,8 +24,6 @@ for path in source_dir.rglob('*.java'):
         actual = re.findall(r'service\.transact\([^)]*\)', source)
         if path.name == 'RadioFrequencyReader.java':
             valid = actual == expected
-        elif path.name == 'RadioTuningProbe.java':
-            valid = actual == ['service.transact(SET_FREQUENCY, request, reply, 0)'] and 'SET_FREQUENCY = 3;' in source
         else:
             valid = False
         if not valid: raise SystemExit(f'Unexpected transaction in {path}')
@@ -32,4 +33,4 @@ if 'GET_FREQUENCY = 4;' not in policy or 'GET_BAND = 6;' not in policy:
 manifest = Path('app/src/main/AndroidManifest.xml').read_text()
 if re.search(r'<(?:service|receiver)\b', manifest):
     raise SystemExit('Diagnostic APK must not declare background services or receivers')
-print('Constrained-service checks passed: two getters, one explicit setFreq, no audio/session/startup commands')
+print('Constrained-service checks passed: two getters, one explicit OEM FmService request, no audio/session/startup commands')

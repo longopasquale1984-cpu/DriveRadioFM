@@ -1,17 +1,9 @@
-# DriveRadio FM 0.7 — direct tuning probe
+# DriveRadio FM 0.8 — OEM FmService tuning probe
 
-The user verified 0.6 reads 105300 and 102800 as 105.30 and 102.80 MHz, band 1, with uninterrupted audio in the first test.
+The user verified 0.6 reads current frequency in kHz. In 0.7, IRadio.setFreq changed the returned value but audible reception remained on 105.3 MHz. A matching getFreq result does not verify physical tuning.
 
-0.7 adds one explicit manual tuning request through the installed IRadio service. This is an experimental hardware test, not a verified audio fix.
+0.8 removes the direct Binder setter. Explicit tuning uses com.jancar.radio.FmService and the fmradio.freq.valid extra in MHz x 100 units (105.3 -> 10530), the path previously used in 0.3. No radio-session or mute commands are sent. No automatic radio startup or commands on app launch.
 
-- Installed DEX metadata must match getFreq 4, getBand 6, setFreq 3 and their exact signatures. Vendor code is never loaded.
-- Binding uses flags 0, without auto-creating the service. Start the original radio first.
-- Read current frequency/band first. Refuse tuning unless band is 1 and the current frequency uses the confirmed kHz scale.
-- Accept only 87.5–108.0 MHz, 0.1 MHz steps. Send exactly one setFreq, only after the user presses Sintonizza.
-- Read back frequency/band once. Display that result, not the requested value. A matching value does not verify audible reception.
-- No open, close, mute, unmute, source selection, band changes, scanning, callbacks, boot receiver, polling, automatic retry or hardware-configuration writes.
-- Cancel pending work on leaving or timeout. In-flight synchronous Binder calls cannot be revoked. Cancellation is checked again after the initial read and immediately before tuning.
-- Firmware onBind/onUnbind or setter behavior still needs hardware verification. MCU, CANBus, firmware and boot settings are not modified by the app.
-- Existing favorites remain in app storage. Diagnostic file inspection remains available.
+A manually initiated probe validates the installed getter interface, reads band/frequency first, rejects unexpected band/units, sends exactly one explicit service request, then reads the returned value once after 600 ms. There is no retry or polling. Timeout/exit prevents requests that have not yet been dispatched. In-flight synchronous Binder calls cannot be cancelled. Binding to IRadio remains flags 0 without auto-create. Starting FmService occurs only after the user presses Sintonizza while DriveRadio is foreground.
 
-Install over 0.6. Open original radio and leave it playing, return to DriveRadio, read frequency, then choose a different known frequency using Cambia frequenza (prova). Compare readback and audio. No need to resend all diagnostic pages.
+Screen values are labelled as service-reported values. Hardware tuning and audio continuity require listening. This is not a verified audio fix. CANBus, MCU, firmware, boot settings and app permissions remain unchanged. Existing favorite data is retained. Open the original radio first, then compare a different known station using Cambia frequenza (prova).
