@@ -10,8 +10,6 @@ public class Parcel {
     public void writeStrongBinder(IBinder value) { writtenBinder = value; }
     public void writeString(String value) { writtenString = value; }
     public void writeInterfaceToken(String value) { token = value; }
-    public void writeStrongBinder(IBinder value) { writtenBinder = value; }
-    public void writeString(String value) { writtenString = value; }
     public void writeInt(int value) { writtenInt = value; }
     public void readException() { if (exception != null) throw exception; }
     public int dataAvail() { return available; }
