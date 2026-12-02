@@ -17,9 +17,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
       - name: Verify preinstalled Android SDK
         run: test -d "$ANDROID_HOME/platforms/android-35"
       - name: Restore and verify permanent signing key
@@ -62,7 +59,7 @@ jobs:
           javac -d "$RUNNER_TEMP/audio-tests" tests/fixtures/reader/android/os/*.java app/src/main/java/it/driveradio/fm/DexInspector.java app/src/main/java/it/driveradio/fm/RadioReadPolicy.java app/src/main/java/it/driveradio/fm/AudioStartupContract.java app/src/main/java/it/driveradio/fm/AudioStartupTransport.java tests/it/driveradio/fm/AudioStartupTest.java
           java -cp "$RUNNER_TEMP/audio-tests" it.driveradio.fm.AudioStartupTest
       - name: Build APK
-        run: gradle :app:assembleDebug
+        run: python3 tools/build_apk.py
       - name: Verify APK signature and version
         id: apk
         run: |
