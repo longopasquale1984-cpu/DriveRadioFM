@@ -41,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix='driveradio-sdk-') as directory:
     classes.mkdir()
     sources = sorted((root / 'app/src/main/java').rglob('*.java'))
     run('javac', '-encoding', 'UTF-8', '-source', '8', '-target', '8',
-        '-bootclasspath', android_jar, '-d', classes, *sources)
+        '-classpath', android_jar, '-d', classes, *sources)
     jar = build / 'classes.jar'
     run('jar', 'cf', jar, '-C', classes, '.')
     dex = build / 'dex'
