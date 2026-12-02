@@ -57,6 +57,10 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP/oem-tests" app/src/main/java/it/driveradio/fm/OriginalFmRequest.java tests/it/driveradio/fm/OriginalFmRequestTest.java
           java -cp "$RUNNER_TEMP/oem-tests" it.driveradio.fm.OriginalFmRequestTest
+      - name: Test autonomous audio session contract and transport
+        run: |
+          javac -d "$RUNNER_TEMP/audio-tests" tests/fixtures/reader/android/os/*.java app/src/main/java/it/driveradio/fm/DexInspector.java app/src/main/java/it/driveradio/fm/RadioReadPolicy.java app/src/main/java/it/driveradio/fm/AudioStartupContract.java app/src/main/java/it/driveradio/fm/AudioStartupTransport.java tests/it/driveradio/fm/AudioStartupTest.java
+          java -cp "$RUNNER_TEMP/audio-tests" it.driveradio.fm.AudioStartupTest
       - name: Build APK
         run: gradle :app:assembleDebug
       - name: Verify APK signature and version
@@ -85,7 +89,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v$VERSION"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Firma permanente e controllo aggiornamenti integrato. Per installare e aggiornare Android richiede conferma. La versione 0.1 usava una firma temporanea: il primo passaggio potrebbe richiedere la reinstallazione. Avvio assistito: Attiva FM apre la radio originale, poi torna con Indietro quando senti audio. Non e ancora un avvio autonomo. Aggiornamenti sempre visibile in alto. Mantenuta la sintonia FmService della 0.8 verificata dall utente; nessun comando open, close o mute. Non e una correzione audio verificata. I preferiti esistenti sono conservati nei dati dell app."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Firma permanente e controllo aggiornamenti integrato. Per installare e aggiornare Android richiede conferma. La versione 0.1 usava una firma temporanea: il primo passaggio potrebbe richiedere la reinstallazione. Prova avvio autonomo: pulsante separato con open e unMute Jancar, senza aprire la radio originale. Contratto locale verificato prima delle chiamate. Ferma prova FM chiude la sessione su richiesta. Nessuna attivazione al boot, configurazione firmware, MCU o CANBus. Esito audio non ancora verificato sul dispositivo. Percorso originale e aggiornamenti mantenuti in alto. Non e una correzione audio verificata. I preferiti esistenti sono conservati nei dati dell app."
           gh release upload "$TAG" "DriveRadioFM-$VERSION.apk" "DriveRadioFM-$VERSION.apk.sha256" --clobber
           gh release edit "$TAG" --latest
       - name: Remove temporary signing material

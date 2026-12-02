@@ -32,22 +32,40 @@ public class MainActivity extends Activity {
     private volatile boolean running;
     private Updater updater;
     private boolean awaitingOriginalReturn;
+    private RadioAudioSession audioSession;
+    private TextView startupStatus;
+    private Button startIndependent, stopIndependent;
+    private final RadioAudioSession.Listener startupListener = (message, busy, releasable) -> {
+        if (startupStatus != null) {
+            startupStatus.setText(message);
+            startIndependent.setEnabled(!running && !liveBusy && !busy && !releasable);
+            stopIndependent.setEnabled(!running && !liveBusy && !busy && releasable);
+            if (readFrequency != null) { readFrequency.setEnabled(!running && !liveBusy && !busy); tuneFrequency.setEnabled(!running && !liveBusy && !busy); analyze.setEnabled(!running && !liveBusy && !busy); }
+        }
+    };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         updater = new Updater(this);
+        audioSession = RadioAudioSession.get(this);
         getWindow().setStatusBarColor(0xff101924);
         getWindow().setNavigationBarColor(0xff101924);
         LinearLayout screen = new LinearLayout(this); screen.setOrientation(1);
         screen.setPadding(20, 12, 20, 12); screen.setBackgroundColor(0xff101924); setContentView(screen);
-        TextView title = label("DriveRadio FM 0.9 — Avvio assistito", 24); screen.addView(title);
+        TextView title = label("DriveRadio FM 0.10 — Prova avvio autonomo", 24); screen.addView(title);
         LinearLayout shortcuts = new LinearLayout(this); screen.addView(shortcuts);
-        Button activateFm = new Button(this); activateFm.setText("Attiva FM"); shortcuts.addView(activateFm, new LinearLayout.LayoutParams(0, -2, 1));
+        Button activateFm = new Button(this); activateFm.setText("Apri radio originale"); shortcuts.addView(activateFm, new LinearLayout.LayoutParams(0, -2, 1));
         activateFm.setOnClickListener(v -> activateOriginalRadio());
+        LinearLayout autonomous = new LinearLayout(this); screen.addView(autonomous);
+        startIndependent = new Button(this); startIndependent.setText("Avvio autonomo (prova)"); autonomous.addView(startIndependent, new LinearLayout.LayoutParams(0, -2, 1));
+        stopIndependent = new Button(this); stopIndependent.setText("Ferma prova FM"); autonomous.addView(stopIndependent, new LinearLayout.LayoutParams(0, -2, 1));
+        startIndependent.setOnClickListener(v -> startIndependentAudio());
+        stopIndependent.setOnClickListener(v -> { if (!running && !liveBusy) audioSession.stop(); });
+        startupStatus = label("", 15); screen.addView(startupStatus);
         LinearLayout root = new LinearLayout(this); root.setOrientation(1);
         ScrollView mainScroll = new ScrollView(this); mainScroll.setFillViewport(true); mainScroll.addView(root);
         screen.addView(mainScroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        TextView notice = label("Se non senti audio: Attiva FM apre la radio originale. Quando suona, premi Indietro per tornare qui. DriveRadio non avvia automaticamente la radio all’accensione.", 15);
+        TextView notice = label("Prova Avvio autonomo senza aprire la radio originale. Ferma prova FM chiude la sessione e può interrompere l’audio FM. In alternativa Apri radio originale, poi torna con HOME, non Indietro. Nessun avvio automatico all’accensione.", 15);
         root.addView(notice);
         root.addView(label("Valore restituito dal servizio", 14));
         frequencyValue = label("— MHz", 42); root.addView(frequencyValue);
@@ -56,7 +74,7 @@ public class MainActivity extends Activity {
         tuneFrequency = new Button(this); tuneFrequency.setText("Cambia frequenza (prova)"); radioButtons.addView(tuneFrequency, new LinearLayout.LayoutParams(0, -2, 1)); root.addView(radioButtons);
         tuneFrequency.setOnClickListener(v -> showTuneDialog());
         readFrequency.setOnClickListener(v -> readLiveFrequency());
-        liveStatus = label("Per iniziare premi Attiva FM, attendi l’audio e torna con Indietro. Poi puoi leggere il valore o cambiare frequenza.", 16);
+        liveStatus = label("Dopo l’avvio verifica l’audio, poi prova Cambia frequenza. I messaggi di riuscita dei comandi non confermano che si senta.", 16);
         root.addView(liveStatus);
         analyze = new Button(this); analyze.setText("Leggi interfaccia audio"); root.addView(analyze);
         analyze.setOnClickListener(v -> inspect());
@@ -85,19 +103,47 @@ public class MainActivity extends Activity {
         }).show()); root.addView(bottom);
         if (state != null) awaitingOriginalReturn = state.getBoolean("awaitingOriginalReturn", false);
         if (state != null && state.getStringArrayList("pages") != null) { pages = state.getStringArrayList("pages"); page = state.getInt("page", 0); }
-        if (pages.isEmpty()) pages.add("Premi Leggi interfaccia audio.\n\nAl termine fotografa la pagina 1.\nSe ci sono altre pagine utili, puoi scorrerle con Dopo.\n\nLa lettura parte dal relativo pulsante. Cambia frequenza invia una sola richiesta al servizio della radio originale; i comandi audio restano esclusi.\nNon trasmette i risultati su Internet.");
+        if (pages.isEmpty()) pages.add("Premi Leggi interfaccia audio.\n\nAl termine fotografa la pagina 1.\nSe ci sono altre pagine utili, puoi scorrerle con Dopo.\n\nAvvio autonomo invia open e unMute solo dal pulsante di prova. Ferma prova FM invia close. Non trasmette configurazioni hardware. Cambia frequenza mantiene il percorso della 0.8.\nNon trasmette i risultati su Internet.");
         render();
     }
+    private void startIndependentAudio() {
+        if (running || liveBusy || liveWorkerActive.get() || audioSession.isBusy() || audioSession.hasSession()) return;
+        running = true; analyze.setEnabled(false); readFrequency.setEnabled(false); tuneFrequency.setEnabled(false);
+        startIndependent.setEnabled(false); startupStatus.setText("Verifica del contratto Jancar nei file installati…");
+        new Thread(() -> {
+            try {
+                collect(); final DexInspector info = lastInspection;
+                AudioStartupContract.validate(info);
+                runOnUiThread(() -> {
+                    running = false;
+                    if (isDestroyed() || isFinishing()) return;
+                    analyze.setEnabled(true); readFrequency.setEnabled(true); tuneFrequency.setEnabled(true);
+                    if (!hasWindowFocus()) { startIndependent.setEnabled(true); startupStatus.setText("Avvio non eseguito: schermata non in primo piano."); return; }
+                    audioSession.start(info);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    running = false;
+                    if (isDestroyed()) return;
+                    analyze.setEnabled(true); readFrequency.setEnabled(true); tuneFrequency.setEnabled(true); startIndependent.setEnabled(true);
+                    startupStatus.setText("Avvio non eseguito: " + e.getMessage());
+                });
+            }
+        }, "JancarStartupMetadata").start();
+    }
+    @Override protected void onStart() {
+        super.onStart(); if (audioSession != null) audioSession.attach(startupListener);
+    }
     private void activateOriginalRadio() {
-        if (liveBusy || running || liveWorkerActive.get()) {
-            Toast.makeText(this, "Attendi la fine dell’operazione in corso", Toast.LENGTH_LONG).show(); return;
+        if (liveBusy || running || liveWorkerActive.get() || audioSession.isBusy() || audioSession.hasSession()) {
+            Toast.makeText(this, "Attendi le operazioni e usa Ferma prova FM prima di aprire la radio originale", Toast.LENGTH_LONG).show(); return;
         }
         try {
             Intent launch = getPackageManager().getLaunchIntentForPackage(OriginalFmRequest.PACKAGE);
             if (launch == null) throw new IllegalStateException("App radio originale non trovata");
             // Launch only the installed OEM app, from an explicit tap. No hidden audio commands.
             awaitingOriginalReturn = true;
-            liveStatus.setText("Apro la radio originale. Quando senti audio, premi Indietro per tornare a DriveRadio.");
+            liveStatus.setText("Apro la radio originale. Quando senti audio, premi HOME e riapri DriveRadio, senza usare Indietro nella radio originale.");
             startActivity(launch);
         } catch (Exception e) {
             awaitingOriginalReturn = false;
@@ -121,7 +167,7 @@ public class MainActivity extends Activity {
         if (output.getParent() instanceof ScrollView) ((ScrollView)output.getParent()).scrollTo(0, 0);
     }
     private void inspect() {
-        if (running || liveBusy) return;
+        if (running || liveBusy || audioSession.isBusy()) return;
         running = true; analyze.setEnabled(false); readFrequency.setEnabled(false); tuneFrequency.setEnabled(false); analyze.setText("Lettura file in corso…");
         new Thread(() -> {
             ArrayList<String> result;
@@ -178,7 +224,7 @@ public class MainActivity extends Activity {
             } catch (Exception e) { details.add("Non letto " + new File(source).getName() + ": " + e.getClass().getSimpleName()); }
         }
         ArrayList<String> lines = new ArrayList<>();
-        lines.add("DRIVERADIO 0.9 / METADATI DA FILE");
+        lines.add("DRIVERADIO 0.10 / METADATI DA FILE");
         lines.add("Android SDK " + Build.VERSION.SDK_INT + " · " + Build.HARDWARE);
         lines.addAll(packageSummary);
         lines.add("Interfacce trovate: " + info.methods.size());
@@ -207,7 +253,7 @@ public class MainActivity extends Activity {
         return result;
     }
     private void showTuneDialog() {
-        if (running || liveBusy) return;
+        if (running || liveBusy || audioSession.isBusy()) return;
         EditText input = new EditText(this); input.setSingleLine(true);
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
         input.setHint("Esempio: 105.3 MHz");
@@ -227,7 +273,7 @@ public class MainActivity extends Activity {
     }
     private void readLiveFrequency() { requestFrequency(null); }
     private void requestFrequency(final Integer targetKhz) {
-        if (running || liveBusy) return;
+        if (running || liveBusy || audioSession.isBusy()) return;
         if (liveWorkerActive.get()) {
             liveStatus.setText("La precedente chiamata al servizio non è ancora terminata. Nessuna nuova richiesta inviata."); return;
         }
@@ -355,6 +401,7 @@ public class MainActivity extends Activity {
         readFrequency.setEnabled(true); tuneFrequency.setEnabled(true); analyze.setEnabled(!running); liveStatus.setText(message);
     }
     @Override protected void onStop() {
+        if (audioSession != null) audioSession.detach(startupListener);
         if (liveBusy || liveConnection != null) finishLive("Operazione interrotta all’uscita. Nessuna nuova richiesta; verifica la stazione dalla radio originale.");
         super.onStop();
     }

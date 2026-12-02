@@ -1,15 +1,11 @@
-# DriveRadio FM 0.9 — assisted FM activation
+# DriveRadio FM 0.10 — experimental independent audio activation
 
-The user confirmed 0.8 changes the audible station and keeps audio playing, but no sound is produced when only DriveRadio is started.
+User-verified baseline: OEM FmService tuning works and audio persists after switching from the original radio via Home. Starting DriveRadio alone does not produce audio.
 
-0.9 adds **Attiva FM**, pinned at the top. An explicit tap launches the installed original `com.jancar.radio` app using its normal launcher intent. When audio starts, press Back to return to DriveRadio. There is no timer, forced foreground return, automatic launch on boot, or direct audio/session command. Returning does not falsely mark audio as active: the app cannot verify audible output.
+0.10 adds a separate user-triggered startup test: bind only the Jancar RadioService with BIND_AUTO_CREATE, verify its IRadio descriptor, send open(callback, actual app package) then unMute. Stop is an explicit close request, never sent on Activity stop/destroy. No automatic startup, reconnect or retry. Application-context session keeps no Activity reference. The original assisted path remains available after releasing the test session; return from the original app using HOME, not Back.
 
-**Aggiornamenti** is pinned beside Attiva FM, outside the scrolling content. Frequency/tuning and file diagnostics remain in the scrollable area. The tested 0.8 OEM FmService tuning request and frequency reader are retained without changes.
+Installed file metadata must exactly match getFreq 4, getBand 6, open 1, close 2, unMute 29 and the 30 void callback transactions observed on the user's unit. Callback notifications are acknowledged but never translated into outgoing commands. No volume/source/band/zone/MCU/CANBus or firmware commands, dynamic vendor code loading or system-setting changes.
 
-This is assisted activation, not standalone FM startup. The original Jancar app and services are still required. MCU, CANBus, firmware, boot settings and app permissions are unchanged. Existing preset data is retained.
+The startup sequence is based on the primary open-source implementation at https://github.com/kapi21/OpenRadioFM/blob/main/app/src/main/java/com/example/openradiofm/data/source/JancarIviEngine.java (init/tryOpenRadio) and its IRadio/IRadioCallback declarations. No MainService startup is added: the experiment targets only RadioService. Its effectiveness on this RK3326 firmware is unverified. A completed Binder call or callback does not prove audible audio.
 
-0.8 removes the direct Binder setter. Explicit tuning uses com.jancar.radio.FmService and the fmradio.freq.valid extra in MHz x 100 units (105.3 -> 10530), the path previously used in 0.3. No radio-session or mute commands are sent. No automatic radio startup or commands on app launch.
-
-A manually initiated probe validates the installed getter interface, reads band/frequency first, rejects unexpected band/units, sends exactly one explicit service request, then reads the returned value once after 600 ms. There is no retry or polling. Timeout/exit prevents requests that have not yet been dispatched. In-flight synchronous Binder calls cannot be cancelled. Binding to IRadio remains flags 0 without auto-create. Starting FmService occurs only after the user presses Sintonizza while DriveRadio is foreground.
-
-Screen values are labelled as service-reported values. Hardware tuning and audio continuity require listening. This is not a verified audio fix. CANBus, MCU, firmware, boot settings and app permissions remain unchanged. Existing favorite data is retained. Open the original radio first, then compare a different known station using Cambia frequenza (prova).
+Use Avvio autonomo (prova) with the original radio closed, then report whether audio starts. Ferma prova FM may stop FM audio; it releases this test before using Apri radio originale. Activity navigation does not close the session. A blocked synchronous vendor call cannot be cancelled; UI remains responsive but serializes further session calls. There is no foreground service, so background/process-death behavior is not yet validated. Existing favorite data is retained. The successful 0.8 tuning and 0.6 getter paths are maintained.
