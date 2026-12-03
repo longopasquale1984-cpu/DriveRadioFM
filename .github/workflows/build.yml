@@ -59,6 +59,10 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP/export-tests" app/src/main/java/it/driveradio/fm/JancarExport.java tests/it/driveradio/fm/JancarExportTest.java
           java -cp "$RUNNER_TEMP/export-tests" it.driveradio.fm.JancarExportTest
+      - name: Verify assisted-start lifecycle
+        run: |
+          javac -d "$RUNNER_TEMP/assisted-tests" app/src/main/java/it/driveradio/fm/AssistedStartState.java tests/it/driveradio/fm/AssistedStartStateTest.java
+          java -cp "$RUNNER_TEMP/assisted-tests" it.driveradio.fm.AssistedStartStateTest
       - name: Build APK
         run: python3 tools/build_apk.py
       - name: Verify APK signature and version
@@ -87,7 +91,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v$VERSION"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Nuovo pulsante Esporta file Jancar: salva un archivio ZIP degli APK originali e delle librerie condivise dichiarate nella posizione scelta e permette di condividerlo. Copia soltanto i file delle app installate, senza dati personali e senza modificare gli originali. Firma permanente e aggiornamenti integrati mantenuti. Nessuna modifica a CANBus, MCU, firmware o impostazioni di avvio. L avvio audio autonomo resta da risolvere."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Avvio assistito all apertura: inizializza la radio originale, visibile per circa 4 secondi, poi richiede il ritorno automatico a DriveRadio. Nessun avvio all accensione. Esci e ferma FM e Indietro inviano il comando OEM di spegnimento FM e tornano alla Home; non terminano forzatamente i processi Jancar. Home e il passaggio ad altre app non fermano FM. Sintonia, esportazione e aggiornamenti mantenuti. Firma e test verificati; audio, arresto FM e ritorno automatico da verificare sul dispositivo. Nessuna modifica a CANBus, MCU, firmware o impostazioni di avvio."
           gh release upload "$TAG" "DriveRadioFM-$VERSION.apk" "DriveRadioFM-$VERSION.apk.sha256" --clobber
           gh release edit "$TAG" --latest
       - name: Remove temporary signing material

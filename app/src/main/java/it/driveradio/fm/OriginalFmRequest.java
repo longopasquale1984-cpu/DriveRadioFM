@@ -4,6 +4,7 @@ package it.driveradio.fm;
 final class OriginalFmRequest {
     static final String PACKAGE = "com.jancar.radio";
     static final String SERVICE = "com.jancar.radio.FmService";
+    static final String ACTION_STOP = "fmradio.turnoff";
     static final String EXTRA_FREQUENCY = "fmradio.freq.valid";
     static int frequencyUnits(int targetKhz, int observedKhz, int band) {
         if (targetKhz < 87500 || targetKhz > 108000 || targetKhz % 100 != 0)

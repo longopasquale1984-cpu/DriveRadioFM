@@ -1,4 +1,4 @@
-"""Guard the diagnostic app: two reviewed getters, one explicit OEM tuning request, and a flags-zero binding."""
+"""Guard the diagnostic app: two reviewed getters, reviewed OEM tuning and FM-stop requests, and a flags-zero binding."""
 from pathlib import Path
 import re
 
@@ -10,7 +10,7 @@ for path in source_dir.rglob('*.java'):
                     r'Class\s*\.\s*forName\s*\(', r'Runtime\s*\.\s*getRuntime\s*\(',
                     r'System\s*\.\s*load(?:Library)?\s*\(']:
         if re.search(pattern, source): raise SystemExit(f'Forbidden vendor-control capability in {path}: {pattern}')
-    if ('fmradio.freq.valid' in source and path.name != 'OriginalFmRequest.java') or 'fmradio.seek.' in source:
+    if (any(token in source for token in ['fmradio.freq.valid', 'fmradio.turnoff']) and path.name != 'OriginalFmRequest.java') or 'fmradio.seek.' in source:
         raise SystemExit(f'FM command remains in {path}')
     if re.search(r'\bstartService\s*\(', source):
         if path.name != 'MainActivity.java' or re.findall(r'\bstartService\([^)]*\)', source) != ['startService(command)']:
@@ -33,4 +33,4 @@ if 'GET_FREQUENCY = 4;' not in policy or 'GET_BAND = 6;' not in policy:
 manifest = Path('app/src/main/AndroidManifest.xml').read_text()
 if re.search(r'<(?:service|receiver)\b', manifest):
     raise SystemExit('Diagnostic APK must not declare background services or receivers')
-print('Constrained-service checks passed: getters and explicit OEM tuning only; audio-session calls removed; startup analysis reads files')
+print('Constrained-service checks passed: getters and reviewed OEM tune/stop requests only; audio-session calls removed; startup analysis reads files')
