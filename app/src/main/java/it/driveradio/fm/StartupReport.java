@@ -11,6 +11,7 @@ final class StartupReport {
     }
     private static boolean audio(String ref) {
         String value = ref.substring(0, ref.indexOf('(') >= 0 ? ref.indexOf('(') : ref.length()).toLowerCase(Locale.ROOT);
+        if (value.endsWith("#getresources") || value.endsWith("#getresourceasstream")) return false;
         return value.contains("/audio/") || value.contains("/media/") || value.contains("/jni/")
             || value.matches(".*#.*(audio|focus|source|mute|power|native|render|record|startservice|bindservice).*" )
             || ((value.contains("/sdk/") || value.contains("/radio/")) && value.matches(".*#.*(open|start|play|resume).*"));
@@ -66,7 +67,10 @@ final class StartupReport {
         // Include asynchronous audio methods as static references, without claiming reachability.
         for (Map.Entry<String,List<String>> method : info.calls.entrySet()) {
             for (String target : method.getValue()) {
-                if (audio(target)) found.add("REF " + shortRef(method.getKey()) + " -> " + shortRef(target));
+                if (audio(target)) {
+                    String edge = shortRef(method.getKey()) + " -> " + shortRef(target);
+                    if (!found.contains("CALL " + edge)) found.add("REF " + edge);
+                }
             }
         }
         List<String> ordered = new ArrayList<>(found);
