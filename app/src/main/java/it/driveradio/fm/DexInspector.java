@@ -8,6 +8,14 @@ final class DexInspector {
     final Map<String, String> transactions = new TreeMap<>();
     final Map<String, String> descriptors = new TreeMap<>();
     final Map<String, List<String>> methods = new TreeMap<>();
+    final Map<String, List<String>> calls = new TreeMap<>();
+    final Map<String, List<String>> literals = new TreeMap<>();
+    final Map<String, String> startupConstants = new TreeMap<>();
+    final List<String> traceErrors = new ArrayList<>();
+    private final boolean startupMode;
+    DexInspector() { this(false); }
+    DexInspector(boolean startupMode) { this.startupMode = startupMode; }
+    private int traceEdges;
     private byte[] bytes;
     private int strings, types, protos, fields, methodIds;
     private int stringCount, typeCount, protoCount, fieldCount, methodCount;
@@ -27,7 +35,8 @@ final class DexInspector {
                 int p = classes + i * 32;
                 String owner = type(u32(p));
                 String lower = owner.toLowerCase(Locale.ROOT);
-                if (!lower.contains("jancar") || !(lower.endsWith("/iradio;") || lower.endsWith("/iradio$stub;") || lower.endsWith("/iradiocallback;") || lower.endsWith("/iradiocallback$stub;") || lower.endsWith("/iviradio;"))) continue;
+                boolean radioInterface = lower.endsWith("/iradio;") || lower.endsWith("/iradio$stub;") || lower.endsWith("/iradiocallback;") || lower.endsWith("/iradiocallback$stub;") || lower.endsWith("/iviradio;");
+                if (!lower.contains("jancar") || (!radioInterface && !startupMode)) continue;
                 List<String> signatures = methods.get(owner);
                 if (signatures == null) { signatures = new ArrayList<>(); methods.put(owner, signatures); }
                 int classData = u32(p + 24);
@@ -52,6 +61,8 @@ final class DexInspector {
                         String value = value(values, 0);
                         if (name.startsWith("TRANSACTION_")) record(transactions, owner + "#" + name.substring(12), value);
                         if (name.equals("DESCRIPTOR")) record(descriptors, owner, value);
+                        if (startupMode && startupConstants.size() < 150 && name.toLowerCase(Locale.ROOT).matches(".*(source|radio|audio|fm).*"))
+                            record(startupConstants, owner + "#" + name, value);
                     }
                 }
                 Collections.sort(signatures);
@@ -71,11 +82,16 @@ final class DexInspector {
     private void readMethods(Cursor c, int n, List<String> output) {
         int index = 0;
         for (int i = 0; i < n; i++) {
-            index = add(index, c.uleb()); c.uleb(); c.uleb();
+            index = add(index, c.uleb()); c.uleb(); int code = c.uleb();
             checkIndex(index, methodCount);
             int p = methodIds + index * 8;
             int proto = u16(p + 2); checkIndex(proto, protoCount);
             String name = string(u32(p + 4));
+            if (startupMode && code != 0 && calls.size() < 7000) {
+                String caller = reference(index);
+                try { scanCode(caller, code); }
+                catch (IllegalArgumentException e) { if (traceErrors.size() < 12) traceErrors.add(caller + ": " + e.getMessage()); }
+            }
             if (name.startsWith("<")) continue;
             int q = protos + proto * 12;
             StringBuilder signature = new StringBuilder(name).append('(');
@@ -91,6 +107,58 @@ final class DexInspector {
             signature.append(") → ").append(type(u32(q + 4)));
             if (!output.contains(signature.toString())) output.add(signature.toString());
         }
+    }
+    private String reference(int index) {
+        checkIndex(index, methodCount);
+        int p = methodIds + index * 8, proto = u16(p + 2); checkIndex(proto, protoCount);
+        int q = protos + proto * 12;
+        StringBuilder ref = new StringBuilder(type(u16(p))).append('#').append(string(u32(p + 4))).append('(');
+        int parameters = u32(q + 8);
+        if (parameters != 0) {
+            int n = u32(parameters); if (n < 0 || n > 1024) throw new IllegalArgumentException("Parametri DEX oltre limite");
+            for (int j = 0; j < n; j++) { if (j > 0) ref.append(','); ref.append(type(u16(parameters + 4 + j * 2))); }
+        }
+        return ref.append(") → ").append(type(u32(q + 4))).toString();
+    }
+    private void scanCode(String caller, int code) {
+        int count = u32(code + 12), start = code + 16;
+        if (count < 0 || count > 1000000) throw new IllegalArgumentException("Metodo DEX oltre limite");
+        bounds(start, count * 2);
+        List<String> edges = new ArrayList<>(), stringsFound = new ArrayList<>();
+        for (int pc = 0; pc < count;) {
+            int at = start + pc * 2, word = u16(at), opcode = word & 255;
+            int width;
+            if (opcode == 0 && word != 0) {
+                // Payload is data, never instructions. Size arithmetic is bounded before skipping.
+                long payload;
+                if (word == 0x0100) { bounds(at, 8); payload = 4L + u16(at + 2) * 2L; }
+                else if (word == 0x0200) { bounds(at, 4); payload = 2L + u16(at + 2) * 4L; }
+                else if (word == 0x0300) {
+                    bounds(at, 8); long elements = u32(at + 4) & 0xffffffffL;
+                    payload = 4L + (u16(at + 2) * elements + 1) / 2;
+                } else throw new IllegalArgumentException("Payload DEX sconosciuto");
+                if (payload > count - pc) throw new IllegalArgumentException("Payload DEX incompleto");
+                width = (int)payload;
+            } else {
+                width = DexInstructionWidths.width(opcode);
+                if (width > count - pc) throw new IllegalArgumentException("Istruzione DEX incompleta");
+                if ((opcode >= 0x6e && opcode <= 0x72) || (opcode >= 0x74 && opcode <= 0x78) || opcode == 0xfa || opcode == 0xfb) {
+                    String target = reference(u16(at + 2));
+                    if (edges.size() < 180 && traceEdges < 20000 && !edges.contains(target)) { edges.add(target); traceEdges++; }
+                }
+                if (opcode == 0x1a || opcode == 0x1b) {
+                    String value = string(opcode == 0x1a ? u16(at + 2) : u32(at + 2));
+                    if (stringsFound.size() < 12 && value.length() < 180 && !stringsFound.contains(value)) stringsFound.add(value);
+                }
+            }
+            pc += width;
+        }
+        if (calls.containsKey(caller) && (!calls.get(caller).equals(edges) || !literals.get(caller).equals(stringsFound))) {
+            if (traceErrors.size() < 12) traceErrors.add("Definizioni diverse: " + caller);
+            return;
+        }
+        if ((edges.size() >= 180 || traceEdges >= 20000) && traceErrors.size() < 12) traceErrors.add("Limite chiamate: " + caller);
+        calls.put(caller, edges); literals.put(caller, stringsFound);
     }
     private String value(Cursor c, int depth) {
         if (depth > 8) throw new IllegalArgumentException("Valore DEX troppo complesso");
