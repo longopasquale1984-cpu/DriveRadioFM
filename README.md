@@ -13,3 +13,7 @@ Build uses the preinstalled SDK tools without Maven: tools/build_apk.py. Metadat
 
 ## 0.12 — diagnosi mirata, solo file
 La lettura esclude risorse grafiche e classi estranee, individua l’attività originale e mette prima i riferimenti a focus, patch e riproduzione. Include riferimenti asincroni senza attribuire loro un ordine di esecuzione. Non corregge ancora l’avvio audio autonomo e non modifica firmware, MCU, CANBus o impostazioni di avvio.
+
+
+## 0.13 — dettagli sorgente FM
+Diagnosi statica delle chiamate dalla radio al gestore audio: firme complete, registri, costanti e campi nelle cinque istruzioni precedenti. Nessuna propagazione dei valori: salti e rami rendono sconosciuti i parametri runtime. Riepilogo limitato sullo schermo e report completo nei dati privati dell’app. Nessun nuovo comando audio; avvio autonomo ancora non risolto.

@@ -11,6 +11,7 @@ final class DexInspector {
     final Map<String, List<String>> calls = new TreeMap<>();
     final Map<String, List<String>> literals = new TreeMap<>();
     final Map<String, String> startupConstants = new TreeMap<>();
+    final Map<String, List<String>> routeDetails = new TreeMap<>();
     final List<String> traceErrors = new ArrayList<>();
     private final boolean startupMode;
     final String launchOwner;
@@ -129,9 +130,12 @@ final class DexInspector {
         if (count < 0 || count > 1000000) throw new IllegalArgumentException("Metodo DEX oltre limite");
         bounds(start, count * 2);
         List<String> edges = new ArrayList<>(), stringsFound = new ArrayList<>();
+        List<String> context = new ArrayList<>(), windows = new ArrayList<>();
+        int lastWindow = -100;
         for (int pc = 0; pc < count;) {
             int at = start + pc * 2, word = u16(at), opcode = word & 255;
             int width;
+            String detail = null;
             if (opcode == 0 && word != 0) {
                 // Payload is data, never instructions. Size arithmetic is bounded before skipping.
                 long payload;
@@ -148,13 +152,37 @@ final class DexInspector {
                 if (width > count - pc) throw new IllegalArgumentException("Istruzione DEX incompleta");
                 if ((opcode >= 0x6e && opcode <= 0x72) || (opcode >= 0x74 && opcode <= 0x78) || opcode == 0xfa || opcode == 0xfb) {
                     String target = reference(u16(at + 2));
+                    detail = "INVOKE " + invokeRegisters(word, at, opcode) + " " + target;
+                    if (AudioRouteReport.routeCall(caller, target) && pc - lastWindow > 2 && windows.size() < 64) {
+                        windows.addAll(context);
+                        windows.add("@" + pc + " " + detail);
+                        lastWindow = pc;
+                    }
                     if (StartupProfile.keepEdge(target) && edges.size() < 180 && traceEdges < 20000 && !edges.contains(target)) { edges.add(target); traceEdges++; }
                 }
                 if (opcode == 0x1a || opcode == 0x1b) {
                     String value = string(opcode == 0x1a ? u16(at + 2) : u32(at + 2));
+                    detail = "STRING v" + (word >>> 8) + " = " + value.replace('\n', ' ').replace('\r', ' ');
                     if (stringsFound.size() < 12 && value.length() < 180 && !stringsFound.contains(value)) stringsFound.add(value);
                 }
             }
+            if (detail == null) {
+                if (opcode == 0x12) detail = "CONST v" + ((word >>> 8) & 15) + " = " + ((short)word >> 12);
+                else if (opcode == 0x13) detail = "CONST v" + (word >>> 8) + " = " + (short)u16(at + 2);
+                else if (opcode == 0x14) detail = "CONST v" + (word >>> 8) + " = " + u32(at + 2);
+                else if (opcode == 0x15) detail = "CONST v" + (word >>> 8) + " = " + (u16(at + 2) << 16);
+                else if (opcode >= 0x52 && opcode <= 0x6d) {
+                    int f = u16(at + 2); checkIndex(f, fieldCount);
+                    detail = "FIELD op=" + Integer.toHexString(opcode) + " regs=" + Integer.toHexString(word >>> 8)
+                        + " " + type(u16(fields + f * 8)) + "#" + string(u32(fields + f * 8 + 4));
+                } else {
+                    StringBuilder raw = new StringBuilder("OP");
+                    for (int j = 0; j < Math.min(width, 5); j++) raw.append(' ').append(Integer.toHexString(u16(at + j * 2)));
+                    detail = raw.toString();
+                }
+            }
+            context.add("  @" + pc + " " + detail);
+            if (context.size() > 5) context.remove(0);
             pc += width;
         }
         if (calls.containsKey(caller) && (!calls.get(caller).equals(edges) || !literals.get(caller).equals(stringsFound))) {
@@ -163,6 +191,18 @@ final class DexInspector {
         }
         if ((edges.size() >= 180 || traceEdges >= 20000) && traceErrors.size() < 12) traceErrors.add("Limite chiamate: " + caller);
         calls.put(caller, edges); literals.put(caller, stringsFound);
+        if (!windows.isEmpty() && routeDetails.size() < 80) routeDetails.put(caller, windows);
+    }
+    private String invokeRegisters(int word, int at, int opcode) {
+        if ((opcode >= 0x74 && opcode <= 0x78) || opcode == 0xfb) {
+            int n = word >>> 8, first = u16(at + 4);
+            return n == 0 ? "{}" : "{v" + first + "..v" + (first + n - 1) + "}";
+        }
+        int n = word >>> 12, packed = u16(at + 4);
+        if (n > 5) throw new IllegalArgumentException("Registri invoke non validi");
+        StringBuilder out = new StringBuilder("{");
+        for (int j = 0; j < n; j++) { if (j > 0) out.append(','); out.append('v').append(j == 4 ? (word >>> 8) & 15 : (packed >>> (j * 4)) & 15); }
+        return out.append('}').toString();
     }
     private String value(Cursor c, int depth) {
         if (depth > 8) throw new IllegalArgumentException("Valore DEX troppo complesso");

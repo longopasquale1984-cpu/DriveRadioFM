@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(0xff101924);
         LinearLayout screen = new LinearLayout(this); screen.setOrientation(1);
         screen.setPadding(20, 12, 20, 12); screen.setBackgroundColor(0xff101924); setContentView(screen);
-        TextView title = label("DriveRadio FM 0.12 — Diagnosi audio mirata", 24); screen.addView(title);
+        TextView title = label("DriveRadio FM 0.13 — Dettagli sorgente FM", 24); screen.addView(title);
         LinearLayout shortcuts = new LinearLayout(this); screen.addView(shortcuts);
         Button activateFm = new Button(this); activateFm.setText("Apri radio originale"); shortcuts.addView(activateFm, new LinearLayout.LayoutParams(0, -2, 1));
         activateFm.setOnClickListener(v -> activateOriginalRadio());
@@ -56,9 +56,9 @@ public class MainActivity extends Activity {
         tuneFrequency = new Button(this); tuneFrequency.setText("Cambia frequenza (prova)"); radioButtons.addView(tuneFrequency, new LinearLayout.LayoutParams(0, -2, 1)); root.addView(radioButtons);
         tuneFrequency.setOnClickListener(v -> showTuneDialog());
         readFrequency.setOnClickListener(v -> readLiveFrequency());
-        liveStatus = label("La sintonia funzionante è mantenuta. Leggi avvio audio prepara un report statico, senza avviare servizi né inviare comandi audio.", 16);
+        liveStatus = label("La sintonia funzionante è mantenuta. Leggi dettagli sorgente FM prepara un report statico, senza avviare servizi né inviare comandi audio.", 16);
         root.addView(liveStatus);
-        audioDiagnosis = new Button(this); audioDiagnosis.setText("Leggi avvio audio (solo file)"); root.addView(audioDiagnosis);
+        audioDiagnosis = new Button(this); audioDiagnosis.setText("Leggi dettagli sorgente FM (solo file)"); root.addView(audioDiagnosis);
         audioDiagnosis.setOnClickListener(v -> inspectStartup());
         analyze = new Button(this); analyze.setText("Leggi interfaccia audio"); root.addView(analyze);
         analyze.setOnClickListener(v -> inspect());
@@ -80,6 +80,23 @@ public class MainActivity extends Activity {
             StringBuilder all = new StringBuilder(); for (String p : pages) all.append(p).append("\n\n");
             ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("DriveRadio diagnosi", all.toString()));
             Toast.makeText(this, "Risultato copiato", Toast.LENGTH_SHORT).show();
+        });
+        Button fullReport = new Button(this); fullReport.setText("Dettagli completi"); bottom.addView(fullReport, new LinearLayout.LayoutParams(0, -2, 1));
+        fullReport.setOnClickListener(v -> {
+            if (running || liveBusy) return;
+            try {
+                ArrayList<String> loaded = new ArrayList<>();
+                StringBuilder chunk = new StringBuilder(); int rows = 0;
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(new File(getFilesDir(), "audio-startup-report.txt")), "UTF-8"))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        chunk.append(line).append('\n');
+                        if (++rows == PAGE_LINES) { loaded.add(chunk.toString()); chunk.setLength(0); rows = 0; }
+                    }
+                }
+                if (chunk.length() > 0) loaded.add(chunk.toString());
+                if (!loaded.isEmpty()) { pages = loaded; page = 0; render(); }
+            } catch (IOException e) { Toast.makeText(this, "Prima premi Leggi dettagli sorgente FM", Toast.LENGTH_LONG).show(); }
         });
         Button update = new Button(this); update.setText("Aggiornamenti"); shortcuts.addView(update, new LinearLayout.LayoutParams(0, -2, 1));
         update.setOnClickListener(v -> new AlertDialog.Builder(this).setItems(new String[]{"Controlla aggiornamenti", "Installa APK scaricato"}, (d, which) -> {
@@ -206,7 +223,7 @@ public class MainActivity extends Activity {
         }
         ArrayList<String> lines = new ArrayList<>();
         if (!startup) {
-        lines.add("DRIVERADIO 0.12 / METADATI DA FILE");
+        lines.add("DRIVERADIO 0.13 / METADATI DA FILE");
         lines.add("Android SDK " + Build.VERSION.SDK_INT + " · " + Build.HARDWARE);
         lines.addAll(packageSummary);
         lines.add("Interfacce trovate: " + info.methods.size());
@@ -228,13 +245,13 @@ public class MainActivity extends Activity {
         }
         if (startup) {
             lines = new ArrayList<>();
-            lines.add("DriveRadio 0.12 · SDK " + Build.VERSION.SDK_INT);
+            lines.add("DriveRadio 0.13 · SDK " + Build.VERSION.SDK_INT);
             lines.addAll(packageSummary);
-            lines.addAll(StartupReport.summarize(info));
+            lines.addAll(AudioRouteReport.summarize(info));
             try {
                 File saved = new File(getFilesDir(), "audio-startup-report.txt");
                 try (Writer writer = new OutputStreamWriter(new FileOutputStream(saved), "UTF-8")) {
-                    for (String line : lines) writer.write(line + "\n");
+                    for (String line : AudioRouteReport.full(info)) writer.write(line + "\n");
                 }
             } catch (IOException ignored) { }
         }

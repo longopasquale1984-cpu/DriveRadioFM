@@ -11,5 +11,6 @@ public class FmService {
             default: return exerciseArray()[0];
         }
     }
+    public void requestDynamicAudio() { FakeAudio.requestSource(FakeAudio.source, "fm_dynamic"); }
     private short[] exerciseArray() { return new short[]{0x006e, 0x0071, 0x0074, 0x0078, 0x006e, 0x0071, 0x0074, 0x0078}; }
 }

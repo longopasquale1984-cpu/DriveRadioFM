@@ -44,12 +44,12 @@ jobs:
           javac -source 8 -target 8 -d "$RUNNER_TEMP/fixture-classes" tests/fixtures/com/jancar/services/radio/IRadio.java tests/fixtures/com/jancar/radio/FmService.java tests/fixtures/com/jancar/sdk/audio/FakeAudio.java
           jar cf "$RUNNER_TEMP/fixture.jar" -C "$RUNNER_TEMP/fixture-classes" .
           "$TOOLS/d8" --min-api 23 --output "$RUNNER_TEMP/fixture-dex" "$RUNNER_TEMP/fixture.jar"
-          javac -d "$RUNNER_TEMP/inspector-tests" app/src/main/java/it/driveradio/fm/DexInspector.java app/src/main/java/it/driveradio/fm/DexInstructionWidths.java app/src/main/java/it/driveradio/fm/StartupProfile.java app/src/main/java/it/driveradio/fm/StartupReport.java tests/it/driveradio/fm/DexInspectorTest.java tests/it/driveradio/fm/StartupTraceTest.java
+          javac -d "$RUNNER_TEMP/inspector-tests" app/src/main/java/it/driveradio/fm/AudioRouteReport.java app/src/main/java/it/driveradio/fm/DexInspector.java app/src/main/java/it/driveradio/fm/DexInstructionWidths.java app/src/main/java/it/driveradio/fm/StartupProfile.java app/src/main/java/it/driveradio/fm/StartupReport.java tests/it/driveradio/fm/DexInspectorTest.java tests/it/driveradio/fm/StartupTraceTest.java
           java -cp "$RUNNER_TEMP/inspector-tests" it.driveradio.fm.DexInspectorTest "$RUNNER_TEMP/fixture-dex/classes.dex"
           java -cp "$RUNNER_TEMP/inspector-tests" it.driveradio.fm.StartupTraceTest "$RUNNER_TEMP/fixture-dex/classes.dex"
       - name: Test read-only Binder getters with simulated service
         run: |
-          javac -d "$RUNNER_TEMP/reader-tests" tests/fixtures/reader/android/os/*.java app/src/main/java/it/driveradio/fm/DexInspector.java app/src/main/java/it/driveradio/fm/DexInstructionWidths.java app/src/main/java/it/driveradio/fm/StartupProfile.java app/src/main/java/it/driveradio/fm/RadioReadPolicy.java app/src/main/java/it/driveradio/fm/RadioFrequencyReader.java tests/it/driveradio/fm/RadioFrequencyReaderTest.java
+          javac -d "$RUNNER_TEMP/reader-tests" tests/fixtures/reader/android/os/*.java app/src/main/java/it/driveradio/fm/AudioRouteReport.java app/src/main/java/it/driveradio/fm/DexInspector.java app/src/main/java/it/driveradio/fm/DexInstructionWidths.java app/src/main/java/it/driveradio/fm/StartupProfile.java app/src/main/java/it/driveradio/fm/RadioReadPolicy.java app/src/main/java/it/driveradio/fm/RadioFrequencyReader.java tests/it/driveradio/fm/RadioFrequencyReaderTest.java
           java -cp "$RUNNER_TEMP/reader-tests" it.driveradio.fm.RadioFrequencyReaderTest
       - name: Test OEM service request frequency units
         run: |
@@ -83,7 +83,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v$VERSION"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Firma permanente e controllo aggiornamenti integrato. Per installare e aggiornare Android richiede conferma. La versione 0.1 usava una firma temporanea: il primo passaggio potrebbe richiedere la reinstallazione. Avvio autonomo sospeso dopo prova senza audio. Diagnosi statica mirata a servizio FM, attivita originale e audio SDK; priorita ai riferimenti di focus e riproduzione. Solo lettura dei file: riferimenti a chiamate audio, stringhe e costanti; non esegue il codice Jancar. Nessun comando open, unMute o close. Mantenuti il percorso originale, la sintonia della 0.8 e gli aggiornamenti in alto. Non risolve ancora l attivazione autonoma. Non e una correzione audio verificata. I preferiti esistenti sono conservati nei dati dell app."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Firma permanente e controllo aggiornamenti integrato. Per installare e aggiornare Android richiede conferma. La versione 0.1 usava una firma temporanea: il primo passaggio potrebbe richiedere la reinstallazione. Avvio autonomo sospeso dopo prova senza audio. Dettagli della sorgente FM: firme complete e finestre di istruzioni statiche. I registri non sono interpretati come valori runtime. Solo lettura dei file: riferimenti a chiamate audio, stringhe e costanti; non esegue il codice Jancar. Nessun comando open, unMute o close. Mantenuti il percorso originale, la sintonia della 0.8 e gli aggiornamenti in alto. Non risolve ancora l attivazione autonoma. Non e una correzione audio verificata. I preferiti esistenti sono conservati nei dati dell app."
           gh release upload "$TAG" "DriveRadioFM-$VERSION.apk" "DriveRadioFM-$VERSION.apk.sha256" --clobber
           gh release edit "$TAG" --latest
       - name: Remove temporary signing material

@@ -28,6 +28,13 @@ public final class StartupTraceTest {
         info.calls.put("Lcom/jancar/radio/FmService;#ui()V", Arrays.asList("Landroid/content/Context;#getResources()Landroid/content/res/Resources;"));
         String focused = StartupReport.summarize(info).toString();
         if (!focused.contains("AudioTrack.play") || focused.contains("getResources")) throw new AssertionError("Audio prioritization or Resources false positive");
+        String route = AudioRouteReport.full(info).toString();
+        if (!route.contains("requestSource(I,String)") || !route.contains("INVOKE {v") || !route.contains("CONST v") || !route.contains(" = 7"))
+            throw new AssertionError("Invocation prototype, registers or constant lost: " + route);
+        if (!route.contains("FIELD op=60") || !route.contains("FakeAudio;#source")) throw new AssertionError("Dynamic field lost: " + route);
+        if (AudioRouteReport.routeCall("Lcom/jancar/services/audio/AudioCtrl;#test()V", "Lcom/jancar/services/audio/AudioCtrl;#requestRadioTa()V"))
+            throw new AssertionError("Traffic announcement mistaken for FM source");
+        if (AudioRouteReport.summarize(info).size() > 80) throw new AssertionError("Route report unbounded");
         System.out.println("Static startup trace passed: actual call references, strings, payload skipping and bounded report");
     }
 }
