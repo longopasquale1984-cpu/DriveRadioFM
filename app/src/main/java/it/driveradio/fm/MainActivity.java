@@ -40,7 +40,7 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(0xff101924);
         LinearLayout screen = new LinearLayout(this); screen.setOrientation(1);
         screen.setPadding(20, 12, 20, 12); screen.setBackgroundColor(0xff101924); setContentView(screen);
-        TextView title = label("DriveRadio FM 0.11 — Diagnosi avvio audio", 24); screen.addView(title);
+        TextView title = label("DriveRadio FM 0.12 — Diagnosi audio mirata", 24); screen.addView(title);
         LinearLayout shortcuts = new LinearLayout(this); screen.addView(shortcuts);
         Button activateFm = new Button(this); activateFm.setText("Apri radio originale"); shortcuts.addView(activateFm, new LinearLayout.LayoutParams(0, -2, 1));
         activateFm.setOnClickListener(v -> activateOriginalRadio());
@@ -158,7 +158,12 @@ public class MainActivity extends Activity {
     }
     private ArrayList<String> collect() throws Exception { return collect(false); }
     private ArrayList<String> collect(boolean startup) throws Exception {
-        DexInspector info = new DexInspector(startup); ArrayList<String> details = new ArrayList<>();
+        String launcherClass = null;
+        if (startup) {
+            Intent launch = getPackageManager().getLaunchIntentForPackage("com.jancar.radio");
+            if (launch != null && launch.getComponent() != null) launcherClass = launch.getComponent().getClassName();
+        }
+        DexInspector info = new DexInspector(startup, launcherClass); ArrayList<String> details = new ArrayList<>();
         ArrayList<String> packageSummary = new ArrayList<>(); Set<String> sources = new LinkedHashSet<>();
         PackageManager pm = getPackageManager();
         for (String name : new String[]{startup ? "com.jancar.radio" : "com.jancar.services", startup ? "com.jancar.services" : "com.jancar.radio"}) {
@@ -201,7 +206,7 @@ public class MainActivity extends Activity {
         }
         ArrayList<String> lines = new ArrayList<>();
         if (!startup) {
-        lines.add("DRIVERADIO 0.11 / METADATI DA FILE");
+        lines.add("DRIVERADIO 0.12 / METADATI DA FILE");
         lines.add("Android SDK " + Build.VERSION.SDK_INT + " · " + Build.HARDWARE);
         lines.addAll(packageSummary);
         lines.add("Interfacce trovate: " + info.methods.size());
@@ -223,7 +228,7 @@ public class MainActivity extends Activity {
         }
         if (startup) {
             lines = new ArrayList<>();
-            lines.add("DriveRadio 0.11 · SDK " + Build.VERSION.SDK_INT);
+            lines.add("DriveRadio 0.12 · SDK " + Build.VERSION.SDK_INT);
             lines.addAll(packageSummary);
             lines.addAll(StartupReport.summarize(info));
             try {

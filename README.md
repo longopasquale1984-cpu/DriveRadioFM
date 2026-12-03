@@ -9,3 +9,7 @@ The supported baseline remains: open the original radio, return to DriveRadio vi
 Existing radio-interface inspection, raw frequency reading and manual OEM tuning remain user-triggered. The premium interface mockup remains a design reference and has not been implemented. Build/signature/transport tests cannot verify audible hardware output.
 
 Build uses the preinstalled SDK tools without Maven: tools/build_apk.py. Metadata and parser tests use synthetic DEX fixtures including invoke instructions, switch and array payloads, and source constants. The DEX format reference is https://source.android.com/docs/core/runtime/dalvik-bytecode .
+
+
+## 0.12 — diagnosi mirata, solo file
+La lettura esclude risorse grafiche e classi estranee, individua l’attività originale e mette prima i riferimenti a focus, patch e riproduzione. Include riferimenti asincroni senza attribuire loro un ordine di esecuzione. Non corregge ancora l’avvio audio autonomo e non modifica firmware, MCU, CANBus o impostazioni di avvio.

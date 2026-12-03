@@ -10,18 +10,26 @@ final class StartupReport {
         return value.length() > 100 ? value.substring(0, 97) + "…" : value;
     }
     private static boolean audio(String ref) {
-        String value = ref.toLowerCase(Locale.ROOT);
+        String value = ref.substring(0, ref.indexOf('(') >= 0 ? ref.indexOf('(') : ref.length()).toLowerCase(Locale.ROOT);
         return value.contains("/audio/") || value.contains("/media/") || value.contains("/jni/")
-            || value.matches(".*#.*(audio|focus|source|mute|power|native).*" )
+            || value.matches(".*#.*(audio|focus|source|mute|power|native|render|record|startservice|bindservice).*" )
             || ((value.contains("/sdk/") || value.contains("/radio/")) && value.matches(".*#.*(open|start|play|resume).*"));
+    }
+    private static int priority(String line) {
+        String s = line.toLowerCase(Locale.ROOT);
+        if (s.contains("requestaudiofocus") || s.contains("setforceuse") || s.contains("startrecording") || s.contains("audiotrack.play")) return 4;
+        if (s.contains("startservice") || s.contains("bindservice") || s.contains("createaudiopatch") || s.contains("startrender")) return 3;
+        if (s.contains("powerup") || s.contains("setsource") || s.contains("requestsource")) return 2;
+        return 1;
     }
     static List<String> summarize(DexInspector info) {
         List<String> out = new ArrayList<>();
         out.add("DIAGNOSI AVVIO: SOLO FILE");
         out.add("Nessun servizio avviato o comando audio inviato.");
         out.add("Riferimenti statici: non provano ordine/esecuzione.");
+        out.add("Attivita originale: " + (info.launchOwner == null ? "non individuata" : shortRef(info.launchOwner)));
         List<String> roots = new ArrayList<>();
-        for (String key : info.calls.keySet()) if ((key.contains("/FmService;") || key.contains("/RadioMainActivity;"))
+        for (String key : info.calls.keySet()) if ((key.contains("/FmService;") || key.contains("/RadioMainActivity;") || (info.launchOwner != null && key.startsWith(info.launchOwner + "#")))
                 && (key.contains("#onCreate(") || key.contains("#onStartCommand(") || key.contains("#onResume("))) roots.add(key);
         out.add("Punti avvio trovati: " + roots.size());
         LinkedHashSet<String> found = new LinkedHashSet<>();
@@ -55,13 +63,19 @@ final class StartupReport {
                 for (String target : info.calls.get(root)) { if (++shown > 5) break; found.add("CALL " + shortRef(root) + " -> " + shortRef(target)); }
             }
         }
+        // Include asynchronous audio methods as static references, without claiming reachability.
+        for (Map.Entry<String,List<String>> method : info.calls.entrySet()) {
+            for (String target : method.getValue()) {
+                if (audio(target)) found.add("REF " + shortRef(method.getKey()) + " -> " + shortRef(target));
+            }
+        }
+        List<String> ordered = new ArrayList<>(found);
+        Collections.sort(ordered, (a, b) -> Integer.compare(priority(b), priority(a)));
         int count = 0;
-        for (String line : found) { if (++count > 32) break; out.add(line); }
-        if (found.size() > 32) out.add("Altri riferimenti: " + (found.size() - 32));
+        for (String line : ordered) { if (++count > 48) break; out.add(line); }
+        if (found.size() > 48) out.add("Altri riferimenti: " + (found.size() - 48));
         count = 0;
         for (Map.Entry<String,String> field : info.startupConstants.entrySet()) {
-            String key = field.getKey().toLowerCase(Locale.ROOT);
-            if (!(key.contains("/audio/") || key.contains("#source") || key.contains("#radio"))) continue;
             if (++count > 8) break;
             out.add("CONST " + shortRef(field.getKey()) + " = " + field.getValue());
         }
@@ -71,6 +85,7 @@ final class StartupReport {
         }
         if (info.calls.size() >= 7000) out.add("Limite metodi raggiunto: analisi parziale");
         out.add("Metodi analizzati: " + info.calls.size());
+        out.add("CALL: percorsi statici; REF: altri metodi, esecuzione non provata.");
         out.add("Il report non identifica da solo una correzione audio.");
         return out;
     }

@@ -13,8 +13,11 @@ final class DexInspector {
     final Map<String, String> startupConstants = new TreeMap<>();
     final List<String> traceErrors = new ArrayList<>();
     private final boolean startupMode;
-    DexInspector() { this(false); }
-    DexInspector(boolean startupMode) { this.startupMode = startupMode; }
+    final String launchOwner;
+    private boolean traceClass;
+    DexInspector() { this(false, null); }
+    DexInspector(boolean startupMode) { this(startupMode, null); }
+    DexInspector(boolean startupMode, String launcherClass) { this.startupMode = startupMode; launchOwner = StartupProfile.owner(launcherClass); }
     private int traceEdges;
     private byte[] bytes;
     private int strings, types, protos, fields, methodIds;
@@ -36,7 +39,8 @@ final class DexInspector {
                 String owner = type(u32(p));
                 String lower = owner.toLowerCase(Locale.ROOT);
                 boolean radioInterface = lower.endsWith("/iradio;") || lower.endsWith("/iradio$stub;") || lower.endsWith("/iradiocallback;") || lower.endsWith("/iradiocallback$stub;") || lower.endsWith("/iviradio;");
-                if (!lower.contains("jancar") || (!radioInterface && !startupMode)) continue;
+                traceClass = startupMode && StartupProfile.includes(owner, launchOwner) && !owner.contains("$Stub");
+                if (!radioInterface && !traceClass) continue;
                 List<String> signatures = methods.get(owner);
                 if (signatures == null) { signatures = new ArrayList<>(); methods.put(owner, signatures); }
                 int classData = u32(p + 24);
@@ -61,7 +65,7 @@ final class DexInspector {
                         String value = value(values, 0);
                         if (name.startsWith("TRANSACTION_")) record(transactions, owner + "#" + name.substring(12), value);
                         if (name.equals("DESCRIPTOR")) record(descriptors, owner, value);
-                        if (startupMode && startupConstants.size() < 150 && name.toLowerCase(Locale.ROOT).matches(".*(source|radio|audio|fm).*"))
+                        if (startupMode && startupConstants.size() < 150 && StartupProfile.meaningfulConstant(owner, name))
                             record(startupConstants, owner + "#" + name, value);
                     }
                 }
@@ -87,7 +91,7 @@ final class DexInspector {
             int p = methodIds + index * 8;
             int proto = u16(p + 2); checkIndex(proto, protoCount);
             String name = string(u32(p + 4));
-            if (startupMode && code != 0 && calls.size() < 7000) {
+            if (traceClass && code != 0 && calls.size() < 7000) {
                 String caller = reference(index);
                 try { scanCode(caller, code); }
                 catch (IllegalArgumentException e) { if (traceErrors.size() < 12) traceErrors.add(caller + ": " + e.getMessage()); }
@@ -144,7 +148,7 @@ final class DexInspector {
                 if (width > count - pc) throw new IllegalArgumentException("Istruzione DEX incompleta");
                 if ((opcode >= 0x6e && opcode <= 0x72) || (opcode >= 0x74 && opcode <= 0x78) || opcode == 0xfa || opcode == 0xfb) {
                     String target = reference(u16(at + 2));
-                    if (edges.size() < 180 && traceEdges < 20000 && !edges.contains(target)) { edges.add(target); traceEdges++; }
+                    if (StartupProfile.keepEdge(target) && edges.size() < 180 && traceEdges < 20000 && !edges.contains(target)) { edges.add(target); traceEdges++; }
                 }
                 if (opcode == 0x1a || opcode == 0x1b) {
                     String value = string(opcode == 0x1a ? u16(at + 2) : u32(at + 2));
