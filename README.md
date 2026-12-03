@@ -17,3 +17,7 @@ La lettura esclude risorse grafiche e classi estranee, individua l’attività o
 
 ## 0.13 — dettagli sorgente FM
 Diagnosi statica delle chiamate dalla radio al gestore audio: firme complete, registri, costanti e campi nelle cinque istruzioni precedenti. Nessuna propagazione dei valori: salti e rami rendono sconosciuti i parametri runtime. Riepilogo limitato sullo schermo e report completo nei dati privati dell’app. Nessun nuovo comando audio; avvio autonomo ancora non risolto.
+
+
+## 0.14 — esportazione Jancar
+Il pulsante in alto apre il selettore Android per salvare `DriveRadio-Jancar.zip`. Include base APK e split di `com.jancar.radio` e `com.jancar.services`, più i file APK/JAR delle loro librerie condivise dichiarate, con versioni, dimensioni e SHA-256 nel riepilogo. Non copia dati privati delle app. La copia avviene in background e non modifica i file sorgente. In caso di errore tenta di rimuovere solo il documento ZIP parziale appena creato. Al termine Condividi apre il selettore di destinazione Android; nessun invio automatico. Non attiva l’audio e non modifica il sistema o l’avvio.

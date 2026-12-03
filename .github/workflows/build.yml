@@ -55,6 +55,10 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP/oem-tests" app/src/main/java/it/driveradio/fm/OriginalFmRequest.java tests/it/driveradio/fm/OriginalFmRequestTest.java
           java -cp "$RUNNER_TEMP/oem-tests" it.driveradio.fm.OriginalFmRequestTest
+      - name: Verify APK export preserves original bytes
+        run: |
+          javac -d "$RUNNER_TEMP/export-tests" app/src/main/java/it/driveradio/fm/JancarExport.java tests/it/driveradio/fm/JancarExportTest.java
+          java -cp "$RUNNER_TEMP/export-tests" it.driveradio.fm.JancarExportTest
       - name: Build APK
         run: python3 tools/build_apk.py
       - name: Verify APK signature and version
@@ -83,7 +87,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v$VERSION"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Firma permanente e controllo aggiornamenti integrato. Per installare e aggiornare Android richiede conferma. La versione 0.1 usava una firma temporanea: il primo passaggio potrebbe richiedere la reinstallazione. Avvio autonomo sospeso dopo prova senza audio. Dettagli della sorgente FM: firme complete e finestre di istruzioni statiche. I registri non sono interpretati come valori runtime. Solo lettura dei file: riferimenti a chiamate audio, stringhe e costanti; non esegue il codice Jancar. Nessun comando open, unMute o close. Mantenuti il percorso originale, la sintonia della 0.8 e gli aggiornamenti in alto. Non risolve ancora l attivazione autonoma. Non e una correzione audio verificata. I preferiti esistenti sono conservati nei dati dell app."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Nuovo pulsante Esporta file Jancar: salva un archivio ZIP degli APK originali e delle librerie condivise dichiarate nella posizione scelta e permette di condividerlo. Copia soltanto i file delle app installate, senza dati personali e senza modificare gli originali. Firma permanente e aggiornamenti integrati mantenuti. Nessuna modifica a CANBus, MCU, firmware o impostazioni di avvio. L avvio audio autonomo resta da risolvere."
           gh release upload "$TAG" "DriveRadioFM-$VERSION.apk" "DriveRadioFM-$VERSION.apk.sha256" --clobber
           gh release edit "$TAG" --latest
       - name: Remove temporary signing material

@@ -14,6 +14,9 @@ import java.util.zip.*;
 /** Experimental direct tuning after firmware metadata and live-unit validation. */
 public class MainActivity extends Activity {
     private static final int PAGE_LINES = 13, MAX_DEX_BYTES = 24 * 1024 * 1024;
+    private static final int EXPORT_DOCUMENT = 140;
+    private Button exportFiles;
+    private boolean exporting;
     private TextView output, counter;
     private Button analyze, readFrequency, tuneFrequency, audioDiagnosis;
     private TextView frequencyValue;
@@ -40,10 +43,18 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(0xff101924);
         LinearLayout screen = new LinearLayout(this); screen.setOrientation(1);
         screen.setPadding(20, 12, 20, 12); screen.setBackgroundColor(0xff101924); setContentView(screen);
-        TextView title = label("DriveRadio FM 0.13 — Dettagli sorgente FM", 24); screen.addView(title);
+        TextView title = label("DriveRadio FM 0.14 — Esportazione Jancar", 24); screen.addView(title);
         LinearLayout shortcuts = new LinearLayout(this); screen.addView(shortcuts);
         Button activateFm = new Button(this); activateFm.setText("Apri radio originale"); shortcuts.addView(activateFm, new LinearLayout.LayoutParams(0, -2, 1));
         activateFm.setOnClickListener(v -> activateOriginalRadio());
+        exportFiles = new Button(this); exportFiles.setText("Esporta file Jancar"); screen.addView(exportFiles);
+        exportFiles.setOnClickListener(v -> {
+            if (running || liveBusy || exporting) { Toast.makeText(this, "Attendi la fine dell’operazione", Toast.LENGTH_SHORT).show(); return; }
+            Intent save = new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/zip").addCategory(Intent.CATEGORY_OPENABLE);
+            save.putExtra(Intent.EXTRA_TITLE, "DriveRadio-Jancar.zip");
+            try { startActivityForResult(save, EXPORT_DOCUMENT); }
+            catch (ActivityNotFoundException e) { Toast.makeText(this, "Selettore di salvataggio non disponibile", Toast.LENGTH_LONG).show(); }
+        });
         LinearLayout root = new LinearLayout(this); root.setOrientation(1);
         ScrollView mainScroll = new ScrollView(this); mainScroll.setFillViewport(true); mainScroll.addView(root);
         screen.addView(mainScroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -87,7 +98,7 @@ public class MainActivity extends Activity {
             try {
                 ArrayList<String> loaded = new ArrayList<>();
                 StringBuilder chunk = new StringBuilder(); int rows = 0;
-                try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(new File(getFilesDir(), "audio-route-report-0.13.txt")), "UTF-8"))) {
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(new File(getFilesDir(), "audio-route-report-0.14.txt")), "UTF-8"))) {
                     String line;
                     while ((line = reader.readLine()) != null) {
                         chunk.append(line).append('\n');
@@ -106,6 +117,62 @@ public class MainActivity extends Activity {
         if (state != null && state.getStringArrayList("pages") != null) { pages = state.getStringArrayList("pages"); page = state.getInt("page", 0); }
         if (pages.isEmpty()) pages.add("Premi Leggi interfaccia audio.\n\nAl termine fotografa la pagina 1.\nSe ci sono altre pagine utili, puoi scorrerle con Dopo.\n\nLa lettura parte dal relativo pulsante. Cambia frequenza invia una sola richiesta al servizio della radio originale; i comandi audio restano esclusi.\nNon trasmette i risultati su Internet.");
         render();
+    }
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != EXPORT_DOCUMENT || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        final android.net.Uri destination = data.getData();
+        exporting = true; exportFiles.setEnabled(false); exportFiles.setText("Copia file Jancar in corso…");
+        new Thread(() -> {
+            String failure = null;
+            try {
+                List<JancarExport.Source> files = new ArrayList<>(); Set<String> seen = new HashSet<>();
+                StringBuilder report = new StringBuilder("DriveRadio 0.14 - copia dei file installati. Nessun dato personale delle app incluso.\n");
+                int library = 0;
+                for (String pkg : new String[]{"com.jancar.radio", "com.jancar.services"}) {
+                    PackageInfo info = getPackageManager().getPackageInfo(pkg, PackageManager.GET_SHARED_LIBRARY_FILES);
+                    ApplicationInfo app = info.applicationInfo;
+                    report.append(pkg).append(" version=").append(info.versionName).append(" code=").append(info.versionCode).append('\n');
+                    if (app.sourceDir == null) throw new IOException("APK principale non individuato: " + pkg);
+                    addExportFile(files, seen, pkg + "/base.apk", app.sourceDir);
+                    if (app.splitSourceDirs != null) for (int i = 0; i < app.splitSourceDirs.length; i++)
+                        addExportFile(files, seen, pkg + "/split-" + i + ".apk", app.splitSourceDirs[i]);
+                    if (app.sharedLibraryFiles != null) for (String path : app.sharedLibraryFiles) {
+                        if (path == null || !(path.endsWith(".apk") || path.endsWith(".jar"))) continue;
+                        String name = new File(path).getName().replaceAll("[^a-zA-Z0-9_.-]", "_");
+                        addExportFile(files, seen, "shared/" + (++library) + "-" + name, path);
+                    }
+                }
+                OutputStream stream = getContentResolver().openOutputStream(destination, "w");
+                if (stream == null) throw new IOException("Cartella non scrivibile");
+                JancarExport.write(stream, files, report.toString());
+            } catch (Exception e) {
+                failure = e.getClass().getSimpleName() + ": " + e.getMessage();
+                try { android.provider.DocumentsContract.deleteDocument(getContentResolver(), destination); } catch (Exception ignored) { }
+            }
+            final String error = failure;
+            runOnUiThread(() -> {
+                exporting = false;
+                if (isDestroyed() || isFinishing()) return;
+                exportFiles.setEnabled(true); exportFiles.setText("Esporta file Jancar");
+                if (error != null) { new AlertDialog.Builder(this).setTitle("Esportazione non riuscita").setMessage(error).setPositiveButton("OK", null).show(); return; }
+                new AlertDialog.Builder(this).setTitle("File Jancar esportati")
+                    .setMessage("Archivio ZIP salvato nella posizione scelta. Contiene le copie degli APK Radio e Jancar Services e delle librerie condivise dichiarate. Ora puoi condividerlo con il telefono.")
+                    .setNegativeButton("Chiudi", null).setPositiveButton("Condividi", (d, w) -> {
+                        Intent share = new Intent(Intent.ACTION_SEND).setType("application/zip");
+                        share.putExtra(Intent.EXTRA_STREAM, destination); share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        share.setClipData(ClipData.newRawUri("File Jancar", destination));
+                        try { startActivity(Intent.createChooser(share, "Invia DriveRadio-Jancar.zip")); }
+                        catch (ActivityNotFoundException e) { Toast.makeText(this, "Apri la cartella scelta dal File Manager", Toast.LENGTH_LONG).show(); }
+                    }).show();
+            });
+        }, "JancarApkExport").start();
+    }
+    private void addExportFile(List<JancarExport.Source> files, Set<String> seen, String name, String path) throws IOException {
+        File file = new File(path); String canonical = file.getCanonicalPath();
+        if (!seen.add(canonical)) return;
+        if (!file.isFile() || !file.canRead()) throw new IOException("File non leggibile: " + file.getName());
+        files.add(new JancarExport.Source(name, file));
     }
     private void activateOriginalRadio() {
         if (liveBusy || running || liveWorkerActive.get()) {
@@ -223,7 +290,7 @@ public class MainActivity extends Activity {
         }
         ArrayList<String> lines = new ArrayList<>();
         if (!startup) {
-        lines.add("DRIVERADIO 0.13 / METADATI DA FILE");
+        lines.add("DRIVERADIO 0.14 / METADATI DA FILE");
         lines.add("Android SDK " + Build.VERSION.SDK_INT + " · " + Build.HARDWARE);
         lines.addAll(packageSummary);
         lines.add("Interfacce trovate: " + info.methods.size());
@@ -245,13 +312,13 @@ public class MainActivity extends Activity {
         }
         if (startup) {
             lines = new ArrayList<>();
-            lines.add("DriveRadio 0.13 · SDK " + Build.VERSION.SDK_INT);
+            lines.add("DriveRadio 0.14 · SDK " + Build.VERSION.SDK_INT);
             lines.addAll(packageSummary);
             lines.addAll(AudioRouteReport.summarize(info));
             try {
-                File saved = new File(getFilesDir(), "audio-route-report-0.13.txt");
+                File saved = new File(getFilesDir(), "audio-route-report-0.14.txt");
                 try (Writer writer = new OutputStreamWriter(new FileOutputStream(saved), "UTF-8")) {
-                    writer.write("DriveRadio 0.13 - dettagli sorgente FM\n");
+                    writer.write("DriveRadio 0.14 - dettagli sorgente FM\n");
                     for (String line : packageSummary) writer.write(line + "\n");
                     for (String line : AudioRouteReport.full(info)) writer.write(line + "\n");
                 }
