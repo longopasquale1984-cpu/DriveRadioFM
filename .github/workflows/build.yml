@@ -69,7 +69,7 @@ jobs:
           java -cp "$RUNNER_TEMP/preset-tests" it.driveradio.fm.PresetRulesTest
       - name: Verify premium interface in Chromium
         run: |
-          python3 -m pip install --quiet playwright==1.51.1
+          python3 -m pip install --quiet playwright==1.51.0
           python3 tests/check_premium_ui.py
       - name: Build APK
         run: python3 tools/build_apk.py
