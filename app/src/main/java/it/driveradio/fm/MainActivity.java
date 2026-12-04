@@ -17,6 +17,14 @@ public class MainActivity extends Activity {
     private static final int EXPORT_DOCUMENT = 140;
     private Button exportFiles;
     private boolean exporting;
+    private PremiumRadioPanel premium;
+    private LinearLayout technicalScreen;
+    private boolean technicalVisible;
+    private android.content.SharedPreferences presets;
+    private long lastSeekAt = -1000, seekingUntil;
+    private int seekingFrom;
+    private static final String[] LOGO_KEYS = {"", "radio105", "rds", "rtl", "radioitalia", "virgin", "deejay"};
+    private static final String[] LOGO_NAMES = {"Sigla FM / nome", "Radio 105", "RDS", "RTL 102.5", "Radio Italia", "Virgin Radio", "Radio Deejay"};
     private TextView output, counter;
     private Button analyze, readFrequency, tuneFrequency, audioDiagnosis;
     private TextView frequencyValue, frequencySyncStatus;
@@ -66,11 +74,12 @@ public class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         updater = new Updater(this);
+        presets = getSharedPreferences("driveradio_premium_presets_v1", MODE_PRIVATE);
         getWindow().setStatusBarColor(0xff101924);
         getWindow().setNavigationBarColor(0xff101924);
         LinearLayout screen = new LinearLayout(this); screen.setOrientation(1);
         screen.setPadding(20, 12, 20, 12); screen.setBackgroundColor(0xff101924); setContentView(screen);
-        TextView title = label("DriveRadio FM 0.16 — Frequenza sincronizzata", 24); screen.addView(title);
+        TextView title = label("DriveRadio FM 0.17 — Frequenza sincronizzata", 24); screen.addView(title);
         LinearLayout shortcuts = new LinearLayout(this); screen.addView(shortcuts);
         activateFm = new Button(this); activateFm.setText("Riavvia FM assistito"); shortcuts.addView(activateFm, new LinearLayout.LayoutParams(0, -2, 1));
         activateFm.setOnClickListener(v -> activateOriginalRadio());
@@ -94,7 +103,7 @@ public class MainActivity extends Activity {
         frequencySyncStatus = label("In attesa della frequenza radio", 14); root.addView(frequencySyncStatus);
         LinearLayout radioButtons = new LinearLayout(this);
         readFrequency = new Button(this); readFrequency.setText("Leggi valore radio"); radioButtons.addView(readFrequency, new LinearLayout.LayoutParams(0, -2, 1));
-        tuneFrequency = new Button(this); tuneFrequency.setText("Cambia frequenza (prova)"); radioButtons.addView(tuneFrequency, new LinearLayout.LayoutParams(0, -2, 1)); root.addView(radioButtons);
+        tuneFrequency = new Button(this); tuneFrequency.setText("Cambia frequenza"); radioButtons.addView(tuneFrequency, new LinearLayout.LayoutParams(0, -2, 1)); root.addView(radioButtons);
         tuneFrequency.setOnClickListener(v -> showTuneDialog());
         readFrequency.setOnClickListener(v -> readLiveFrequency());
         liveStatus = label("Preparazione FM. La sintonia usa il percorso già verificato. Il ritorno a questa schermata non conferma da solo la presenza dell’audio.", 16);
@@ -128,7 +137,7 @@ public class MainActivity extends Activity {
             try {
                 ArrayList<String> loaded = new ArrayList<>();
                 StringBuilder chunk = new StringBuilder(); int rows = 0;
-                try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(new File(getFilesDir(), "audio-route-report-0.16.txt")), "UTF-8"))) {
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(new File(getFilesDir(), "audio-route-report-0.17.txt")), "UTF-8"))) {
                     String line;
                     while ((line = reader.readLine()) != null) {
                         chunk.append(line).append('\n');
@@ -147,6 +156,7 @@ public class MainActivity extends Activity {
         if (state != null && state.getStringArrayList("pages") != null) { pages = state.getStringArrayList("pages"); page = state.getInt("page", 0); }
         if (pages.isEmpty()) pages.add("DriveRadio FM: avvio assistito.\n\nLa radio originale si apre brevemente per inizializzare l’audio. DriveRadio torna poi in primo piano.\n\nCambia frequenza usa il percorso già verificato.\nHome lascia la radio accesa.\nEsci e ferma FM (o Indietro) invia lo spegnimento FM e torna alla Home.\n\nLa presenza dell’audio va verificata ascoltando.");
         render();
+        installPremiumInterface(screen);
         if (state != null) {
             assisted.pending = state.getBoolean("assisted.pending", false);
             assisted.claimed = state.getBoolean("assisted.claimed", false);
@@ -157,6 +167,155 @@ public class MainActivity extends Activity {
             liveHandler.postDelayed(automaticStart, 350);
         }
     }
+    private void installPremiumInterface(LinearLayout screen) {
+        technicalScreen = screen;
+        Button back = new Button(this); back.setText("◀ Torna alla radio");
+        back.setOnClickListener(v -> showTechnical(false)); screen.addView(back, 0);
+        if (screen.getParent() instanceof ViewGroup) ((ViewGroup)screen.getParent()).removeView(screen);
+        FrameLayout host = new FrameLayout(this);
+        host.addView(screen, new FrameLayout.LayoutParams(-1, -1)); screen.setVisibility(View.GONE);
+        premium = new PremiumRadioPanel(this, (action, value) -> premiumAction(action, value));
+        host.addView(premium, new FrameLayout.LayoutParams(-1, -1)); setContentView(host);
+        android.text.TextWatcher watch = new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence t, int start, int count, int after) { }
+            public void onTextChanged(CharSequence t, int start, int before, int count) { }
+            public void afterTextChanged(android.text.Editable t) { refreshPremium(); }
+        };
+        frequencyValue.addTextChangedListener(watch); frequencySyncStatus.addTextChangedListener(watch); liveStatus.addTextChangedListener(watch);
+        refreshPremium();
+    }
+    private void showTechnical(boolean show) {
+        technicalVisible = show;
+        technicalScreen.setVisibility(show ? View.VISIBLE : View.GONE); premium.setVisibility(show ? View.GONE : View.VISIBLE);
+        if (!show) refreshPremium();
+    }
+    private org.json.JSONObject getPreset(int index) {
+        if (index < 0 || index >= PresetRules.COUNT) return null;
+        try {
+            String raw = presets.getString("preset." + index, null); if (raw == null) return null;
+            org.json.JSONObject p = new org.json.JSONObject(raw);
+            PresetRules.validate(index, p.getString("name"), p.getInt("frequency"), p.optString("logo", "")); return p;
+        } catch (Exception e) { return null; }
+    }
+    private void refreshPremium() {
+        if (premium == null || isDestroyed()) return;
+        try {
+            org.json.JSONObject state = new org.json.JSONObject();
+            state.put("frequency", lastReadKhz == null ? 0 : lastReadKhz);
+            state.put("busy", liveBusy || running || exporting || assisted.pending || exiting);
+            boolean synced = frequencySyncStatus.getText().toString().startsWith("Aggiornamento automatico");
+            state.put("synced", synced);
+            String status = assisted.pending ? "Avvio radio…" : liveBusy ? "Lettura e sintonia…" : exporting ? "Esportazione in corso…"
+                : lastReadKhz == null ? "In attesa della frequenza FM" : synced ? "FM · Frequenza sincronizzata" : "Sincronizzazione in attesa";
+            if (SystemClock.elapsedRealtime() < seekingUntil && lastReadKhz != null && lastReadKhz == seekingFrom) status = "Ricerca stazione…";
+            state.put("status", status);
+            org.json.JSONArray list = new org.json.JSONArray();
+            for (int i = 0; i < PresetRules.COUNT; i++) { org.json.JSONObject p = getPreset(i); list.put(p == null ? org.json.JSONObject.NULL : p); }
+            state.put("presets", list); premium.display(state);
+        } catch (org.json.JSONException ignored) { }
+    }
+    private void premiumAction(String action, int value) {
+        if (action == null || exiting) return;
+        if (action.equals("ready")) { refreshPremium(); return; }
+        if (action.equals("exit")) { exitAndStopFm(); return; }
+        if (action.equals("settings")) { showPremiumSettings(); return; }
+        if (action.equals("updates")) { showUpdateMenu(); return; }
+        if (running || exporting || liveBusy || assisted.pending) { Toast.makeText(this, "Attendi la fine dell’operazione", Toast.LENGTH_SHORT).show(); return; }
+        try {
+            switch (action) {
+                case "manual": showTuneDialog(); break;
+                case "save": savePreset(-1); break;
+                case "editPreset": editPreset(value); break;
+                case "preset":
+                    org.json.JSONObject p = getPreset(value); if (p != null) requestFrequency(p.getInt("frequency")); break;
+                case "stepDown": case "stepUp":
+                    if (lastReadKhz == null) throw new IllegalStateException("Attendi la frequenza FM");
+                    requestFrequency(PresetRules.step(lastReadKhz, action.equals("stepUp") ? 1 : -1)); break;
+                case "tune":
+                    PresetRules.validate(0, "FM", value, ""); requestFrequency(value); break;
+                case "seekDown": case "seekUp": requestSeek(action.equals("seekUp")); break;
+                default: break;
+            }
+        } catch (Exception e) { Toast.makeText(this, e.getMessage(), Toast.LENGTH_LONG).show(); }
+    }
+    private void showUpdateMenu() {
+        new AlertDialog.Builder(this).setTitle("Aggiornamenti").setItems(new String[]{"Controlla aggiornamenti", "Installa APK scaricato"}, (d, which) -> {
+            if (which == 0) updater.check(true); else updater.install();
+        }).show();
+    }
+    private void showPremiumSettings() {
+        new AlertDialog.Builder(this).setTitle("DriveRadio FM")
+            .setItems(new String[]{"Riavvia FM assistito", "Inserisci frequenza", "Modifica un preferito", "Esporta file Jancar", "Diagnostica", "Informazioni"}, (d, which) -> {
+                if (which == 0) activateOriginalRadio();
+                else if (which == 1) showTuneDialog();
+                else if (which == 2) choosePresetToEdit();
+                else if (which == 3) exportFiles.performClick();
+                else if (which == 4) showTechnical(true);
+                else new AlertDialog.Builder(this).setTitle("DriveRadio FM 0.17")
+                    .setMessage("Interfaccia FM con 12 preferiti locali e frequenza sincronizzata. All’apertura la radio Jancar compare brevemente per inizializzare l’audio. Home lascia l’ascolto attivo; Esci o Indietro fermano FM. I nomi e i loghi sono assegnati ai preferiti: non è riconoscimento automatico RDS.")
+                    .setPositiveButton("OK", null).show();
+            }).setNegativeButton("Chiudi", null).show();
+    }
+    private void choosePresetToEdit() {
+        String[] names = new String[PresetRules.COUNT];
+        for (int i = 0; i < names.length; i++) { org.json.JSONObject p = getPreset(i); names[i] = (i + 1) + " · " + (p == null ? "Vuoto" : p.optString("name")); }
+        new AlertDialog.Builder(this).setTitle("Preferiti").setItems(names, (d, which) -> editPreset(which)).show();
+    }
+    private void editPreset(int index) {
+        if (index < 0 || index >= PresetRules.COUNT) return;
+        org.json.JSONObject p = getPreset(index);
+        if (p == null) { savePreset(index); return; }
+        new AlertDialog.Builder(this).setTitle(p.optString("name"))
+            .setItems(new String[]{"Modifica", "Elimina preferito", "Sintonizza"}, (d, which) -> {
+                if (which == 0) savePreset(index);
+                else if (which == 1) { presets.edit().remove("preset." + index).apply(); refreshPremium(); }
+                else requestFrequency(p.optInt("frequency"));
+            }).setNegativeButton("Chiudi", null).show();
+    }
+    private void savePreset(int requestedSlot) {
+        org.json.JSONObject previous = requestedSlot >= 0 ? getPreset(requestedSlot) : null;
+        if (previous == null && lastReadKhz == null) { Toast.makeText(this, "Attendi la frequenza FM prima di salvare", Toast.LENGTH_LONG).show(); return; }
+        LinearLayout form = new LinearLayout(this); form.setOrientation(1); form.setPadding(24, 8, 24, 8);
+        EditText name = new EditText(this); name.setSingleLine(true); name.setHint("Nome della stazione");
+        name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(60)});
+        if (previous != null) name.setText(previous.optString("name"));
+        EditText frequency = new EditText(this); frequency.setSingleLine(true); frequency.setHint("Frequenza MHz");
+        frequency.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        frequency.setText(FmFrequency.format((previous == null ? lastReadKhz : previous.optInt("frequency")) / 10));
+        Spinner slots = new Spinner(this); String[] positions = new String[PresetRules.COUNT]; int firstEmpty = 0;
+        for (int i = positions.length - 1; i >= 0; i--) { org.json.JSONObject p = getPreset(i); positions[i] = "Preferito " + (i + 1) + (p == null ? " · vuoto" : " · " + p.optString("name")); if (p == null) firstEmpty = i; }
+        slots.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, positions)); slots.setSelection(requestedSlot >= 0 ? requestedSlot : firstEmpty);
+        Spinner logo = new Spinner(this); logo.setAdapter(new ArrayAdapter<String>(this, android.R.layout.simple_spinner_dropdown_item, LOGO_NAMES));
+        if (previous != null) for (int i = 0; i < LOGO_KEYS.length; i++) if (LOGO_KEYS[i].equals(previous.optString("logo"))) logo.setSelection(i);
+        logo.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            public void onNothingSelected(AdapterView<?> parent) { }
+            public void onItemSelected(AdapterView<?> parent, View v, int position, long id) {
+                if (position > 0 && (name.getText().toString().trim().isEmpty() || java.util.Arrays.asList(LOGO_NAMES).contains(name.getText().toString()))) name.setText(LOGO_NAMES[position]);
+            }
+        });
+        form.addView(label("Nome", 14)); form.addView(name); form.addView(label("Frequenza (MHz)", 14)); form.addView(frequency);
+        form.addView(label("Posizione (sostituisce il preferito selezionato)", 14)); form.addView(slots); form.addView(label("Logo", 14)); form.addView(logo);
+        ScrollView scroll = new ScrollView(this); scroll.addView(form);
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(previous == null ? "Salva preferito" : "Modifica preferito").setView(scroll).setPositiveButton("Salva", null).setNegativeButton("Annulla", null).create();
+        dialog.setOnShowListener(v -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
+            try {
+                int slot = slots.getSelectedItemPosition(), khz = FmFrequency.parse(frequency.getText().toString()) * 10;
+                String title = name.getText().toString().trim(); String key = LOGO_KEYS[logo.getSelectedItemPosition()];
+                PresetRules.validate(slot, title, khz, key);
+                org.json.JSONObject p = new org.json.JSONObject(); p.put("name", title); p.put("frequency", khz); p.put("logo", key);
+                presets.edit().putString("preset." + slot, p.toString()).apply(); dialog.dismiss(); refreshPremium();
+            } catch (Exception e) { name.setError(e.getMessage()); }
+        })); dialog.show();
+    }
+    private void requestSeek(boolean up) throws Exception {
+        if (lastReadKhz == null) throw new IllegalStateException("Attendi una frequenza FM valida");
+        long now = SystemClock.elapsedRealtime(); if (now - lastSeekAt < 1000) return;
+        Intent command = new Intent(up ? OriginalFmRequest.ACTION_SEEK_NEXT : OriginalFmRequest.ACTION_SEEK_PREVIOUS)
+            .setComponent(new ComponentName(OriginalFmRequest.PACKAGE, OriginalFmRequest.SERVICE));
+        if (sendOriginalCommand(command) == null) throw new IllegalStateException("Servizio FM non disponibile");
+        lastSeekAt = now; seekingFrom = lastReadKhz; seekingUntil = now + 5000;
+        refreshPremium();
+    }
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != EXPORT_DOCUMENT || resultCode != RESULT_OK || data == null || data.getData() == null) return;
@@ -166,7 +325,7 @@ public class MainActivity extends Activity {
             String failure = null;
             try {
                 List<JancarExport.Source> files = new ArrayList<>(); Set<String> seen = new HashSet<>();
-                StringBuilder report = new StringBuilder("DriveRadio 0.16 - copia dei file installati. Nessun dato personale delle app incluso.\n");
+                StringBuilder report = new StringBuilder("DriveRadio 0.17 - copia dei file installati. Nessun dato personale delle app incluso.\n");
                 int library = 0;
                 for (String pkg : new String[]{"com.jancar.radio", "com.jancar.services"}) {
                     PackageInfo info = getPackageManager().getPackageInfo(pkg, PackageManager.GET_SHARED_LIBRARY_FILES);
@@ -357,15 +516,16 @@ public class MainActivity extends Activity {
         ComponentName target = new ComponentName(OriginalFmRequest.PACKAGE, OriginalFmRequest.SERVICE);
         if (!target.equals(command.getComponent())) throw new IllegalArgumentException("Destinazione FM non valida");
         boolean stop = OriginalFmRequest.ACTION_STOP.equals(command.getAction());
-        if (!stop && (command.getAction() != null || !command.hasExtra(OriginalFmRequest.EXTRA_FREQUENCY)))
+        boolean simple = stop || OriginalFmRequest.ACTION_SEEK_NEXT.equals(command.getAction()) || OriginalFmRequest.ACTION_SEEK_PREVIOUS.equals(command.getAction());
+        if (!simple && (command.getAction() != null || !command.hasExtra(OriginalFmRequest.EXTRA_FREQUENCY)))
             throw new IllegalArgumentException("Richiesta FM non valida");
-        if (!stop) {
+        if (!simple) {
             Bundle extras = command.getExtras();
             int units = command.getIntExtra(OriginalFmRequest.EXTRA_FREQUENCY, -1);
             if (extras == null || extras.size() != 1 || units < 8750 || units > 10800 || units % 10 != 0)
                 throw new IllegalArgumentException("Parametri sintonia FM non validi");
         }
-        if (stop && command.getExtras() != null && !command.getExtras().isEmpty())
+        if (simple && command.getExtras() != null && !command.getExtras().isEmpty())
             throw new IllegalArgumentException("Stop FM con parametri inattesi");
         ServiceInfo service = getPackageManager().getServiceInfo(target, 0);
         if (!service.enabled || !service.exported || !service.applicationInfo.enabled)
@@ -395,11 +555,12 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Resta qui", null).setPositiveButton("Chiudi solo DriveRadio", (d, w) -> { exiting = true; finishAndRemoveTask(); }).show();
         }
     }
-    @Override public void onBackPressed() { exitAndStopFm(); }
+    @Override public void onBackPressed() { if (technicalVisible) showTechnical(false); else exitAndStopFm(); }
     @Override protected void onDestroy() {
         liveHandler.removeCallbacks(monitorTick); stopFrequencyMonitorConnection();
         if (automaticStart != null) liveHandler.removeCallbacks(automaticStart);
         if (returnToDriveRadio != null) liveHandler.removeCallbacks(returnToDriveRadio);
+        if (premium != null) { if (premium.getParent() instanceof ViewGroup) ((ViewGroup)premium.getParent()).removeView(premium); premium.stopLoading(); premium.removeJavascriptInterface("RadioNative"); premium.destroy(); }
         super.onDestroy();
     }
     private void inspectStartup() {
@@ -495,7 +656,7 @@ public class MainActivity extends Activity {
         }
         ArrayList<String> lines = new ArrayList<>();
         if (!startup) {
-        lines.add("DRIVERADIO 0.16 / METADATI DA FILE");
+        lines.add("DRIVERADIO 0.17 / METADATI DA FILE");
         lines.add("Android SDK " + Build.VERSION.SDK_INT + " · " + Build.HARDWARE);
         lines.addAll(packageSummary);
         lines.add("Interfacce trovate: " + info.methods.size());
@@ -517,13 +678,13 @@ public class MainActivity extends Activity {
         }
         if (startup) {
             lines = new ArrayList<>();
-            lines.add("DriveRadio 0.16 · SDK " + Build.VERSION.SDK_INT);
+            lines.add("DriveRadio 0.17 · SDK " + Build.VERSION.SDK_INT);
             lines.addAll(packageSummary);
             lines.addAll(AudioRouteReport.summarize(info));
             try {
-                File saved = new File(getFilesDir(), "audio-route-report-0.16.txt");
+                File saved = new File(getFilesDir(), "audio-route-report-0.17.txt");
                 try (Writer writer = new OutputStreamWriter(new FileOutputStream(saved), "UTF-8")) {
-                    writer.write("DriveRadio 0.16 - dettagli sorgente FM\n");
+                    writer.write("DriveRadio 0.17 - dettagli sorgente FM\n");
                     for (String line : packageSummary) writer.write(line + "\n");
                     for (String line : AudioRouteReport.full(info)) writer.write(line + "\n");
                 }
@@ -546,9 +707,9 @@ public class MainActivity extends Activity {
         input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(8)});
         if (lastReadKhz != null) input.setText(FmFrequency.format(lastReadKhz / 10));
         LinearLayout body = new LinearLayout(this); body.setOrientation(1); body.setPadding(24, 8, 24, 8);
-        TextView instruction = new TextView(this); instruction.setText("Scegli una frequenza diversa da quella attuale. La prova chiede alla radio originale di cambiare stazione, poi rilegge il valore. La verifica decisiva è ascoltare se cambia davvero.");
+        TextView instruction = new TextView(this); instruction.setText("Inserisci la frequenza FM desiderata, da 87.5 a 108.0 MHz.");
         body.addView(instruction); body.addView(input);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Prova di sintonia FM").setView(body)
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Frequenza FM").setView(body)
             .setPositiveButton("Sintonizza", null).setNegativeButton("Annulla", null).create();
         dialog.setOnShowListener(v -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
             try {

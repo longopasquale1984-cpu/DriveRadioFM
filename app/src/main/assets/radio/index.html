@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>DriveRadio FM</title><link rel="stylesheet" href="radio.css"></head>
+<body><svg class="symbols" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="power" viewBox="0 0 24 24"><path d="M12 2v10m-5-8a9 9 0 1 0 10 0"/></symbol>
+<symbol id="gear" viewBox="0 0 24 24"><path d="m9 3 1-2h4l1 2 3 2 2 1v4l2 1v3l-2 1-1 3-2 2h-4l-1 2H9l-1-2-3-1-2-2v-4l-2-1V9l2-1 1-3 3-1z"/><circle cx="12" cy="12" r="4"/></symbol>
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 2v13m-6-6 6 6 6-6M3 16v5h18v-5"/></symbol>
+<symbol id="star" viewBox="0 0 24 24"><path d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/></symbol>
+<symbol id="antenna" viewBox="0 0 48 48"><circle cx="24" cy="18" r="3"/><path d="m24 24-6 19h12zM15 10a12 12 0 0 0 0 17m18-17a12 12 0 0 1 0 17M9 5a20 20 0 0 0 0 27M39 5a20 20 0 0 1 0 27"/></symbol>
+</defs></svg>
+<main id="app">
+<header><div class="brand"><svg><use href="#antenna"/></svg><span>DriveRadio <b>FM</b></span><i>FM</i></div><nav><button class="power icon" data-action="exit" aria-label="Esci e ferma FM" title="Esci e ferma FM"><svg><use href="#power"/></svg></button><button data-action="settings"><svg><use href="#gear"/></svg>Impostazioni</button><button data-action="updates"><svg><use href="#download"/></svg>Aggiornamenti</button></nav></header>
+<section class="tuner metal"><div class="hero"><div class="station-art glass" id="stationArt"><svg><use href="#antenna"/></svg></div><div class="station"><button id="frequency" data-action="manual" aria-label="Inserisci frequenza"><span id="mhz">—.—</span><small>MHz</small></button><h1 id="stationName">Radio FM</h1><p id="status">Avvio radio…</p></div><button class="save" data-action="save"><svg><use href="#star"/></svg>Salva</button></div>
+<div id="dial" role="slider" aria-label="Scala frequenze FM" aria-valuemin="87.5" aria-valuemax="108" tabindex="0"><div class="dial-labels" id="dialLabels"></div><div class="ticks" id="ticks"></div><div class="needle" id="needle"></div></div>
+<div class="transport"><button class="seek" data-action="seekDown" aria-label="Cerca stazione precedente"><span>◀◀</span></button><button class="step" data-action="stepDown" aria-label="Diminuisci di 0,1 MHz">−</button><div class="step-label">FM <b>0,1 MHz</b></div><button class="step" data-action="stepUp" aria-label="Aumenta di 0,1 MHz">+</button><button class="seek" data-action="seekUp" aria-label="Cerca stazione successiva"><span>▶▶</span></button></div>
+</section>
+<section class="favorites metal"><div class="favorites-head"><h2>Preferiti</h2><span id="pageLabel">1 / 2</span><span class="hint">Tieni premuto per modificare</span><div class="pages"><button id="pagePrev" aria-label="Pagina preferiti precedente">‹</button><button id="pageNext" aria-label="Pagina preferiti successiva">›</button></div></div><div id="presets" class="presets"></div></section>
+<footer><span class="dot"></span><span id="footerStatus">DriveRadio FM</span><span class="version">0.17</span></footer>
+</main><script src="radio.js"></script></body></html>

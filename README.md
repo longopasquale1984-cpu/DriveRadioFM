@@ -39,3 +39,13 @@ La schermata legge automaticamente la frequenza dal servizio già attivo, circa 
 La prima lettura dopo ogni ritorno verifica i metadati con il percorso esistente. Dopo una lettura valida mantiene un secondo collegamento con flags 0 per il monitoraggio, evitando la rilettura degli APK a ogni secondo. Il monitor non modifica i controlli o i messaggi dell’operazione manuale; non pubblica risultati durante sintonia/diagnosi/esportazione né dopo una successiva operazione manuale, cambio di schermata o riconnessione. C’è al massimo una lettura del monitor in volo; una chiamata Binder bloccata non genera altri thread.
 
 Il monitor viene scollegato in onPause e all’uscita, senza fermare FM. Se il servizio cade, torna alla validazione prima di riconnettersi. Un messaggio distingue l’ultima frequenza letta da un aggiornamento valido. L’avvio automatico assistito della 0.15 mantiene la precedenza: il monitor inizia dopo il suo ritorno, non prima. Verificare sull’autoradio che un cambio dai comandi aggiorni la cifra entro circa un secondo.
+
+
+## 0.17 — interfaccia FM grafite
+Schermata FM con pannelli metallici, frequenza grande, scala luminosa selezionabile, ricerca stazione precedente/successiva e passi da 100 kHz. La frequenza e l’indicatore seguono la lettura della 0.16, compresi i cambi dai comandi dell’autoradio. Avvio assistito e uscita restano quelli verificati della 0.15/0.16.
+
+Salva memorizza un preferito fra 12 posizioni, in due pagine da sei. Nome, frequenza e logo sono modificabili; pressione prolungata per modificare/eliminare. I preferiti restano in SharedPreferences private e separati da ogni precedente impostazione. Nessuna frequenza inventata o locale preimpostata. Nomi e loghi identificano un’assegnazione dell’utente a una frequenza, non RDS verificato.
+
+I sei loghi sono inclusi offline (fonti in LOGO_SOURCES.md); altri nomi usano una sigla. Impostazioni conserva riavvio assistito, frequenza manuale, esportazione e schermata diagnostica; Indietro dalla diagnostica torna alla radio. Il pulsante di accensione e Indietro dalla schermata radio usano Esci e ferma FM. Aggiornamenti resta in alto.
+
+La nuova presentazione usa contenuti HTML/CSS/JS inclusi nell’APK, serviti da un WebViewClient locale a un’origine fissa, senza caricamenti di rete, file/content URL, form o navigazioni esterne. Il bridge accetta solo azioni radio predefinite, elaborate sul thread UI e validate nuovamente lato nativo. Non carica né esegue codice Jancar. La ricerca usa solo le azioni OEM seek next/previous osservate negli APK e già provate nelle prime versioni, senza transazioni hardware dirette. Ogni tocco invia una sola richiesta, limitata a una al secondo.

@@ -1,7 +1,7 @@
 name: Build and publish signed APK
 on:
   push:
-    branches: [main]
+    branches: [main, ui/0.17]
   workflow_dispatch:
 permissions:
   contents: write
@@ -63,6 +63,14 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP/assisted-tests" app/src/main/java/it/driveradio/fm/AssistedStartState.java tests/it/driveradio/fm/AssistedStartStateTest.java
           java -cp "$RUNNER_TEMP/assisted-tests" it.driveradio.fm.AssistedStartStateTest
+      - name: Verify presets and manual FM steps
+        run: |
+          javac -d "$RUNNER_TEMP/preset-tests" app/src/main/java/it/driveradio/fm/PresetRules.java tests/it/driveradio/fm/PresetRulesTest.java
+          java -cp "$RUNNER_TEMP/preset-tests" it.driveradio.fm.PresetRulesTest
+      - name: Verify premium interface in Chromium
+        run: |
+          python3 -m pip install --quiet playwright==1.51.1
+          python3 tests/check_premium_ui.py
       - name: Build APK
         run: python3 tools/build_apk.py
       - name: Verify APK signature and version
@@ -84,6 +92,7 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
       - name: Publish verified APK
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.apk.outputs.version }}
@@ -91,7 +100,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v$VERSION"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Frequenza a schermo sincronizzata automaticamente circa ogni secondo mentre DriveRadio e visibile, anche dopo cambi dai comandi dell autoradio. La sincronizzazione legge soltanto getFreq/getBand: nessuna nuova sintonia o comando audio. Sospensione quando l app non e visibile e all uscita; risultati obsoleti scartati. Avvio assistito e spegnimento FM della 0.15 mantenuti. Firma e test verificati; aggiornamento del display da confermare sul dispositivo. Nessuna modifica a CANBus, MCU, firmware o impostazioni di avvio."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Nuova interfaccia grafite con scala FM luminosa, frequenza grande, ricerca avanti/indietro e passi da 0.1 MHz. Dodici preferiti locali in due pagine da sei, modificabili con pressione prolungata, con nome, frequenza e logo scelto. Nessuna frequenza di esempio preimpostata e nessun riconoscimento automatico RDS dichiarato. Loghi inclusi per Radio 105, RDS, RTL 102.5, Radio Italia, Virgin Radio e Radio Deejay. Diagnostica ed esportazione nelle impostazioni. Avvio assistito, arresto FM e sincronizzazione della 0.16 mantenuti. Firma e test verificati; resa e ricerca da provare sull autoradio. Nessuna modifica a CANBus, MCU, firmware o accensione."
           gh release upload "$TAG" "DriveRadioFM-$VERSION.apk" "DriveRadioFM-$VERSION.apk.sha256" --clobber
           gh release edit "$TAG" --latest
       - name: Remove temporary signing material
