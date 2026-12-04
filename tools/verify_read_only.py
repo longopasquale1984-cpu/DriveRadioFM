@@ -34,3 +34,12 @@ manifest = Path('app/src/main/AndroidManifest.xml').read_text()
 if re.search(r'<(?:service|receiver)\b', manifest):
     raise SystemExit('Diagnostic APK must not declare background services or receivers')
 print('Constrained-service checks passed: getters and reviewed OEM tune/seek/stop requests only; audio-session calls removed; startup analysis reads files')
+
+probe = (source_dir / 'it/driveradio/fm/TunerAccessReport.java').read_text()
+if re.search(r'Os\.(?!stat\(|access\()[A-Za-z_]+\s*\(', probe):
+    raise SystemExit('Tuner permission check must use stat/access only')
+for capability in [r'\b(?:FileInputStream|FileOutputStream|RandomAccessFile)\s*\(', r'\b(?:requestPermissions|bindService|startService|transact|exec|openDev|tune|powerUp)\s*\(']:
+    if re.search(capability, probe): raise SystemExit('Active I/O or control in passive tuner check')
+if set(re.findall(r'"(/dev/[^" ]+)"', probe)) != {'/dev/fm'}:
+    raise SystemExit('Unexpected device path in tuner check')
+print('Passive tuner check: stat/access only, bounded APK header read, no device open or vendor execution')

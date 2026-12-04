@@ -49,3 +49,12 @@ Salva memorizza un preferito fra 12 posizioni, in due pagine da sei. Nome, frequ
 I sei loghi sono inclusi offline (fonti in LOGO_SOURCES.md); altri nomi usano una sigla. Impostazioni conserva riavvio assistito, frequenza manuale, esportazione e schermata diagnostica; Indietro dalla diagnostica torna alla radio. Il pulsante di accensione e Indietro dalla schermata radio usano Esci e ferma FM. Aggiornamenti resta in alto.
 
 La nuova presentazione usa contenuti HTML/CSS/JS inclusi nell’APK, serviti da un WebViewClient locale a un’origine fissa, senza caricamenti di rete, file/content URL, form o navigazioni esterne. Il bridge accetta solo azioni radio predefinite, elaborate sul thread UI e validate nuovamente lato nativo. Non carica né esegue codice Jancar. La ricerca usa solo le azioni OEM seek next/previous osservate negli APK e già provate nelle prime versioni, senza transazioni hardware dirette. Ogni tocco invia una sola richiesta, limitata a una al secondo.
+
+
+## 0.18 — Verifica preliminare per il controllo indipendente
+
+In **Impostazioni → Verifica accesso sintonizzatore** vengono mostrati i permessi reali di DriveRadio sul nodo `/dev/fm`, i permessi audio gia concessi e l architettura della libreria FM presente nell APK Jancar installato. Il risultato si puo copiare con **Copia risultato**. La verifica esamina solo metadati e 20 byte di intestazione ELF: nessuna apertura del dispositivo, esecuzione di librerie proprietarie o nuovo comando hardware. Non richiede nuovi permessi, root o modifiche al sistema.
+
+La presenza dei permessi di lettura/scrittura non dimostra l accesso ioctl, la compatibilita SELinux, il funzionamento audio o la ricezione dei comandi al volante. Un permesso audio negato e un limite di questa installazione, non una diagnosi definitiva di impossibilita. L app resta in modalita assistita come nella 0.17, con tutti i 12 preferiti preservati.
+
+L analisi dei file originali Jancar 168 / servizi 300 identifica `RkFMJni` e `liba1000.so` per il percorso Rockchip, con il nodo `/dev/fm`. La specifica radio effettivamente installata puo usare un altro percorso: questa verifica non assume che un nodo mancante significhi assenza di hardware FM.

@@ -1,7 +1,7 @@
 name: Build and publish signed APK
 on:
   push:
-    branches: [main, ui/0.17]
+    branches: [main, tuner/0.18]
   workflow_dispatch:
 permissions:
   contents: write
@@ -67,6 +67,10 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP/preset-tests" app/src/main/java/it/driveradio/fm/PresetRules.java tests/it/driveradio/fm/PresetRulesTest.java
           java -cp "$RUNNER_TEMP/preset-tests" it.driveradio.fm.PresetRulesTest
+      - name: Verify passive tuner inspection
+        run: |
+          javac -d "$RUNNER_TEMP/tuner-tests" app/src/main/java/it/driveradio/fm/TunerDriverInfo.java tests/it/driveradio/fm/TunerDriverInfoTest.java
+          java -cp "$RUNNER_TEMP/tuner-tests" it.driveradio.fm.TunerDriverInfoTest
       - name: Verify premium interface in Chromium
         run: |
           python3 -m pip install --quiet playwright==1.51.0
@@ -100,7 +104,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v$VERSION"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Nuova interfaccia grafite con scala FM luminosa, frequenza grande, ricerca avanti/indietro e passi da 0.1 MHz. Dodici preferiti locali in due pagine da sei, modificabili con pressione prolungata, con nome, frequenza e logo scelto. Nessuna frequenza di esempio preimpostata e nessun riconoscimento automatico RDS dichiarato. Loghi inclusi per Radio 105, RDS, RTL 102.5, Radio Italia, Virgin Radio e Radio Deejay. Diagnostica ed esportazione nelle impostazioni. Avvio assistito, arresto FM e sincronizzazione della 0.16 mantenuti. Firma e test verificati; resa e ricerca da provare sull autoradio. Nessuna modifica a CANBus, MCU, firmware o accensione."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Aggiunta Verifica accesso sintonizzatore nelle impostazioni: legge metadati e permessi del nodo /dev/fm, i permessi audio gia concessi e l intestazione ELF della libreria presente nell APK Jancar installato. Non apre il dispositivo, non carica librerie, non invia nuovi comandi hardware e non richiede root o nuovi permessi. Questa versione NON rende ancora DriveRadio indipendente: serve a verificare sul dispositivo la fattibilita del controllo diretto. Mantiene avvio assistito, audio, uscita, frequenza sincronizzata, grafica e 12 preferiti della 0.17. Test e firma verificati."
           gh release upload "$TAG" "DriveRadioFM-$VERSION.apk" "DriveRadioFM-$VERSION.apk.sha256" --clobber
           gh release edit "$TAG" --latest
       - name: Remove temporary signing material
