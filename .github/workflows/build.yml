@@ -91,7 +91,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v$VERSION"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Avvio assistito all apertura: inizializza la radio originale, visibile per circa 4 secondi, poi richiede il ritorno automatico a DriveRadio. Nessun avvio all accensione. Esci e ferma FM e Indietro inviano il comando OEM di spegnimento FM e tornano alla Home; non terminano forzatamente i processi Jancar. Home e il passaggio ad altre app non fermano FM. Sintonia, esportazione e aggiornamenti mantenuti. Firma e test verificati; audio, arresto FM e ritorno automatico da verificare sul dispositivo. Nessuna modifica a CANBus, MCU, firmware o impostazioni di avvio."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Frequenza a schermo sincronizzata automaticamente circa ogni secondo mentre DriveRadio e visibile, anche dopo cambi dai comandi dell autoradio. La sincronizzazione legge soltanto getFreq/getBand: nessuna nuova sintonia o comando audio. Sospensione quando l app non e visibile e all uscita; risultati obsoleti scartati. Avvio assistito e spegnimento FM della 0.15 mantenuti. Firma e test verificati; aggiornamento del display da confermare sul dispositivo. Nessuna modifica a CANBus, MCU, firmware o impostazioni di avvio."
           gh release upload "$TAG" "DriveRadioFM-$VERSION.apk" "DriveRadioFM-$VERSION.apk.sha256" --clobber
           gh release edit "$TAG" --latest
       - name: Remove temporary signing material

@@ -8,12 +8,13 @@ public final class RadioFrequencyReaderTest {
         final List<Integer> calls = new ArrayList<>();
         String descriptor = RadioReadPolicy.DESCRIPTOR;
         boolean unsupported, malformed, denied;
+        int frequency = 10530;
         public String getInterfaceDescriptor() { return descriptor; }
         public boolean transact(int code, Parcel request, Parcel reply, int flags) {
             if (!RadioReadPolicy.DESCRIPTOR.equals(request.token) || flags != 0) throw new AssertionError("Transport mismatch");
             if (code != 4 && code != 6) throw new AssertionError("Non-getter transaction " + code);
             calls.add(code);
-            reply.result = code == 4 ? 10530 : 1;
+            reply.result = code == 4 ? frequency : 1;
             if (malformed) reply.available = 8;
             if (denied) reply.exception = new SecurityException("Permission denied");
             return !unsupported;
@@ -26,6 +27,11 @@ public final class RadioFrequencyReaderTest {
     public static void main(String[] args) throws Exception {
         Service good = new Service();
         if (!Arrays.equals(new int[]{10530, 1}, RadioFrequencyReader.read(good)) || !good.calls.equals(Arrays.asList(4, 6))) throw new AssertionError("Getter results");
+        Service controls = new Service(); controls.frequency = 105300;
+        if (RadioFrequencyReader.read(controls)[0] != 105300) throw new AssertionError("Initial displayed station");
+        controls.frequency = 102800; // Change by external steering/head-unit controls, with no tuning request from DriveRadio.
+        if (RadioFrequencyReader.read(controls)[0] != 102800 || !controls.calls.equals(Arrays.asList(4, 6, 4, 6)))
+            throw new AssertionError("External frequency change not observed using getters only");
         Service wrong = new Service(); wrong.descriptor = "other.IRadio"; expectFailure(wrong);
         if (!wrong.calls.isEmpty()) throw new AssertionError("Called a different interface");
         for (int mode = 0; mode < 3; mode++) {

@@ -31,3 +31,11 @@ Il ritorno usa il task di DriveRadio e avviene una sola volta entro un intervall
 Esci e ferma FM (anche Indietro) invia esclusivamente al servizio `com.jancar.radio.FmService` l’azione `fmradio.turnoff`, verificata nell’APK installato: onStartCommand la indirizza a powerDownAsync. Non usa IRadio.unMute, che è vuoto nel servizio OEM analizzato. Dopo l’invio apre Home prima di rimuovere il task DriveRadio, per non riportare automaticamente in primo piano l’attività OEM rimasta dietro. Nessun force-stop dei processi Jancar. Una risposta positiva di startService conferma l’invio, non l’effettivo silenzio: verificare ascoltando.
 
 Home, navigatore e altre app mantengono l’ascolto; la rimozione forzata da Recenti non equivale al pulsante Esci. La sintonia esistente non è stata sostituita. Il progetto non incorpora APK o codice decompilato del produttore.
+
+
+## 0.16 — sincronizzazione della frequenza
+La schermata legge automaticamente la frequenza dal servizio già attivo, circa una volta al secondo mentre DriveRadio è visibile. Questo comprende cambi causati dai comandi esterni, senza richiedere Leggi valore radio. Solo getter IRadio già verificati (4/6); nessuna registrazione di callback tramite open e nessuna nuova scrittura al servizio.
+
+La prima lettura dopo ogni ritorno verifica i metadati con il percorso esistente. Dopo una lettura valida mantiene un secondo collegamento con flags 0 per il monitoraggio, evitando la rilettura degli APK a ogni secondo. Il monitor non modifica i controlli o i messaggi dell’operazione manuale; non pubblica risultati durante sintonia/diagnosi/esportazione né dopo una successiva operazione manuale, cambio di schermata o riconnessione. C’è al massimo una lettura del monitor in volo; una chiamata Binder bloccata non genera altri thread.
+
+Il monitor viene scollegato in onPause e all’uscita, senza fermare FM. Se il servizio cade, torna alla validazione prima di riconnettersi. Un messaggio distingue l’ultima frequenza letta da un aggiornamento valido. L’avvio automatico assistito della 0.15 mantiene la precedenza: il monitor inizia dopo il suo ritorno, non prima. Verificare sull’autoradio che un cambio dai comandi aggiorni la cifra entro circa un secondo.

@@ -1,4 +1,4 @@
-"""Guard the diagnostic app: two reviewed getters, reviewed OEM tuning and FM-stop requests, and a flags-zero binding."""
+"""Guard the diagnostic app: two reviewed getters, reviewed OEM tuning and FM-stop requests, and two flags-zero read-only bindings."""
 from pathlib import Path
 import re
 
@@ -16,7 +16,7 @@ for path in source_dir.rglob('*.java'):
         if path.name != 'MainActivity.java' or re.findall(r'\bstartService\([^)]*\)', source) != ['startService(command)']:
             raise SystemExit(f'Unexpected service command in {path}')
     if re.search(r'\bbindService\s*\(', source):
-        if path.name != 'MainActivity.java' or re.findall(r'\bbindService\s*\([^;]+;', source) != ['bindService(request, liveConnection, 0);']:
+        if path.name != 'MainActivity.java' or re.findall(r'\bbindService\s*\([^;]+;', source) != ['bindService(request, monitorConnection, 0);', 'bindService(request, liveConnection, 0);']:
             raise SystemExit(f'Unexpected service binding in {path}')
     if re.search(r'\.\s*transact\s*\(', source):
         expected = ['service.transact(RadioReadPolicy.GET_FREQUENCY, request, reply, 0)',
