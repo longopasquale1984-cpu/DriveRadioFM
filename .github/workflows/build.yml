@@ -1,7 +1,7 @@
 name: Build and publish signed APK
 on:
   push:
-    branches: [main, tuner/0.18]
+    branches: [main, root/0.19]
   workflow_dispatch:
 permissions:
   contents: write
@@ -71,6 +71,10 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP/tuner-tests" app/src/main/java/it/driveradio/fm/TunerDriverInfo.java tests/it/driveradio/fm/TunerDriverInfoTest.java
           java -cp "$RUNNER_TEMP/tuner-tests" it.driveradio.fm.TunerDriverInfoTest
+      - name: Verify root check with simulated processes
+        run: |
+          javac -d "$RUNNER_TEMP/root-tests" app/src/main/java/it/driveradio/fm/RootCheckRunner.java tests/it/driveradio/fm/RootCheckRunnerTest.java
+          java -cp "$RUNNER_TEMP/root-tests" it.driveradio.fm.RootCheckRunnerTest
       - name: Verify premium interface in Chromium
         run: |
           python3 -m pip install --quiet playwright==1.51.0
@@ -104,7 +108,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v$VERSION"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Aggiunta Verifica accesso sintonizzatore nelle impostazioni: legge metadati e permessi del nodo /dev/fm, i permessi audio gia concessi e l intestazione ELF della libreria presente nell APK Jancar installato. Non apre il dispositivo, non carica librerie, non invia nuovi comandi hardware e non richiede root o nuovi permessi. Questa versione NON rende ancora DriveRadio indipendente: serve a verificare sul dispositivo la fattibilita del controllo diretto. Mantiene avvio assistito, audio, uscita, frequenza sincronizzata, grafica e 12 preferiti della 0.17. Test e firma verificati."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Aggiunta Verifica root nelle impostazioni: controllo manuale con il solo comando su -c /system/bin/id, massimo 20 secondi e annullamento. Root confermato soltanto con uscita corretta e UID 0 su stdout; app di gestione e file su da soli non costituiscono conferma. Nessuna installazione di root o modifica a firmware, sistema, MCU, CANBus o impostazioni FM. Mantiene il funzionamento della 0.18. DriveRadio non e ancora indipendente: il risultato serve a verificare le opzioni per il percorso audio. Test automatici con processi simulati e firma APK verificati."
           gh release upload "$TAG" "DriveRadioFM-$VERSION.apk" "DriveRadioFM-$VERSION.apk.sha256" --clobber
           gh release edit "$TAG" --latest
       - name: Remove temporary signing material

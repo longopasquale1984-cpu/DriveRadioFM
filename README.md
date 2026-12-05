@@ -58,3 +58,12 @@ In **Impostazioni → Verifica accesso sintonizzatore** vengono mostrati i perme
 La presenza dei permessi di lettura/scrittura non dimostra l accesso ioctl, la compatibilita SELinux, il funzionamento audio o la ricezione dei comandi al volante. Un permesso audio negato e un limite di questa installazione, non una diagnosi definitiva di impossibilita. L app resta in modalita assistita come nella 0.17, con tutti i 12 preferiti preservati.
 
 L analisi dei file originali Jancar 168 / servizi 300 identifica `RkFMJni` e `liba1000.so` per il percorso Rockchip, con il nodo `/dev/fm`. La specifica radio effettivamente installata puo usare un altro percorso: questa verifica non assume che un nodo mancante significhi assenza di hardware FM.
+
+
+## 0.19 — Verifica root integrata
+
+Aprire **Impostazioni → Verifica root**. Il controllo si avvia solo da questo menu e prova una sola esecuzione di `su -c /system/bin/id`, con limite di 20 secondi e annullamento. Un eventuale gestore root puo chiedere il consenso sul dispositivo. Nessun comando di scrittura, modifica di permessi, installazione, mount o aggiornamento del sistema viene eseguito.
+
+Root viene confermato soltanto se il comando termina con codice 0 e restituisce `uid=0` su stdout. Presenza di Magisk/SuperSU, esistenza di su, errori, timeout o una risposta con altro UID non confermano il root; neppure l assenza di tali indizi prova che il dispositivo non abbia root. Output limitato a 2048 byte per canale. Il risultato si puo copiare o visualizzare nei dettagli.
+
+La verifica non apre il driver FM e non prova l audio indipendente. Tutte le funzioni della 0.18 rimangono disponibili. I test usano processi simulati: non eseguono su sulla macchina di compilazione.

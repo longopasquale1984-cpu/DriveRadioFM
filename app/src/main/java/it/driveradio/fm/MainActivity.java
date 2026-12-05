@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(0xff101924);
         LinearLayout screen = new LinearLayout(this); screen.setOrientation(1);
         screen.setPadding(20, 12, 20, 12); screen.setBackgroundColor(0xff101924); setContentView(screen);
-        TextView title = label("DriveRadio FM 0.18 — Frequenza sincronizzata", 24); screen.addView(title);
+        TextView title = label("DriveRadio FM 0.19 — Frequenza sincronizzata", 24); screen.addView(title);
         LinearLayout shortcuts = new LinearLayout(this); screen.addView(shortcuts);
         activateFm = new Button(this); activateFm.setText("Riavvia FM assistito"); shortcuts.addView(activateFm, new LinearLayout.LayoutParams(0, -2, 1));
         activateFm.setOnClickListener(v -> activateOriginalRadio());
@@ -137,7 +137,7 @@ public class MainActivity extends Activity {
             try {
                 ArrayList<String> loaded = new ArrayList<>();
                 StringBuilder chunk = new StringBuilder(); int rows = 0;
-                try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(new File(getFilesDir(), "audio-route-report-0.18.txt")), "UTF-8"))) {
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(new File(getFilesDir(), "audio-route-report-0.19.txt")), "UTF-8"))) {
                     String line;
                     while ((line = reader.readLine()) != null) {
                         chunk.append(line).append('\n');
@@ -245,17 +245,59 @@ public class MainActivity extends Activity {
     }
     private void showPremiumSettings() {
         new AlertDialog.Builder(this).setTitle("DriveRadio FM")
-            .setItems(new String[]{"Riavvia FM assistito", "Inserisci frequenza", "Modifica un preferito", "Esporta file Jancar", "Diagnostica", "Verifica accesso sintonizzatore", "Informazioni"}, (d, which) -> {
+            .setItems(new String[]{"Riavvia FM assistito", "Inserisci frequenza", "Modifica un preferito", "Esporta file Jancar", "Diagnostica", "Verifica accesso sintonizzatore", "Verifica root", "Informazioni"}, (d, which) -> {
                 if (which == 0) activateOriginalRadio();
                 else if (which == 1) showTuneDialog();
                 else if (which == 2) choosePresetToEdit();
                 else if (which == 3) exportFiles.performClick();
                 else if (which == 4) showTechnical(true);
                 else if (which == 5) showTunerAccessCheck();
-                else new AlertDialog.Builder(this).setTitle("DriveRadio FM 0.18")
+                else if (which == 6) showRootCheck();
+                else new AlertDialog.Builder(this).setTitle("DriveRadio FM 0.19")
                     .setMessage("Interfaccia FM con 12 preferiti locali e frequenza sincronizzata. All’apertura la radio Jancar compare brevemente per inizializzare l’audio. Home lascia l’ascolto attivo; Esci o Indietro fermano FM. I nomi e i loghi sono assegnati ai preferiti: non è riconoscimento automatico RDS.")
                     .setPositiveButton("OK", null).show();
             }).setNegativeButton("Chiudi", null).show();
+    }
+    private java.util.concurrent.atomic.AtomicBoolean rootCancellation;
+    private ProgressDialog rootProgress;
+    private void showRootCheck() {
+        if (rootCancellation != null) return;
+        if (assisted.pending) { Toast.makeText(this, "Attendi il ritorno dalla radio originale", Toast.LENGTH_SHORT).show(); return; }
+        final java.util.concurrent.atomic.AtomicBoolean cancel = new java.util.concurrent.atomic.AtomicBoolean();
+        rootCancellation = cancel;
+        final ProgressDialog progress = new ProgressDialog(this); rootProgress = progress;
+        progress.setTitle("Verifica root");
+        progress.setMessage("Controllo in corso, massimo 20 secondi. Se Magisk o SuperSU chiede il permesso per DriveRadio, scegli Consenti per completare la verifica. Viene eseguito soltanto il comando id.");
+        progress.setCancelable(true); progress.setCanceledOnTouchOutside(false);
+        progress.setButton(DialogInterface.BUTTON_NEGATIVE, "Annulla", (d,w) -> cancel.set(true));
+        progress.setOnCancelListener(d -> cancel.set(true)); progress.show();
+        new Thread(() -> {
+            RootAccessCheck.Result read;
+            try { read = RootAccessCheck.inspect(this, cancel); }
+            catch (Exception e) { read = new RootAccessCheck.Result("Verifica non completata. Root non verificato.", e.getClass().getSimpleName()); }
+            final RootAccessCheck.Result result = read;
+            runOnUiThread(() -> {
+                if (rootCancellation != cancel) return;
+                rootCancellation = null;
+                if (!isDestroyed() && !isFinishing()) {
+                    progress.dismiss(); rootProgress = null;
+                    if (!cancel.get()) new AlertDialog.Builder(this).setTitle("Risultato verifica root")
+                        .setMessage(result.summary).setPositiveButton("Chiudi", null)
+                        .setNegativeButton("Copia risultato", (d,w) -> copyRootReport(result))
+                        .setNeutralButton("Dettagli", (d,w) -> {
+                            TextView text = label(result.details, 14); text.setTextIsSelectable(true); text.setPadding(24,16,24,16);
+                            ScrollView scroll = new ScrollView(this); scroll.addView(text);
+                            new AlertDialog.Builder(this).setTitle("Dettagli root").setView(scroll).setPositiveButton("Chiudi", null)
+                                .setNegativeButton("Copia risultato", (a,b) -> copyRootReport(result)).show();
+                        }).show();
+                }
+            });
+        }, "RootAvailabilityCheck").start();
+    }
+    private void copyRootReport(RootAccessCheck.Result result) {
+        android.content.ClipboardManager clipboard = (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+        clipboard.setPrimaryClip(ClipData.newPlainText("Verifica root DriveRadio", result.summary + "\n\n" + result.details));
+        Toast.makeText(this, "Risultato copiato", Toast.LENGTH_SHORT).show();
     }
     private boolean tunerCheckRunning;
     private ProgressDialog tunerProgress;
@@ -361,7 +403,7 @@ public class MainActivity extends Activity {
             String failure = null;
             try {
                 List<JancarExport.Source> files = new ArrayList<>(); Set<String> seen = new HashSet<>();
-                StringBuilder report = new StringBuilder("DriveRadio 0.18 - copia dei file installati. Nessun dato personale delle app incluso.\n");
+                StringBuilder report = new StringBuilder("DriveRadio 0.19 - copia dei file installati. Nessun dato personale delle app incluso.\n");
                 int library = 0;
                 for (String pkg : new String[]{"com.jancar.radio", "com.jancar.services"}) {
                     PackageInfo info = getPackageManager().getPackageInfo(pkg, PackageManager.GET_SHARED_LIBRARY_FILES);
@@ -593,6 +635,8 @@ public class MainActivity extends Activity {
     }
     @Override public void onBackPressed() { if (technicalVisible) showTechnical(false); else exitAndStopFm(); }
     @Override protected void onDestroy() {
+        if (rootCancellation != null) rootCancellation.set(true);
+        if (rootProgress != null) { rootProgress.dismiss(); rootProgress = null; }
         if (tunerProgress != null) { tunerProgress.dismiss(); tunerProgress = null; }
         liveHandler.removeCallbacks(monitorTick); stopFrequencyMonitorConnection();
         if (automaticStart != null) liveHandler.removeCallbacks(automaticStart);
@@ -693,7 +737,7 @@ public class MainActivity extends Activity {
         }
         ArrayList<String> lines = new ArrayList<>();
         if (!startup) {
-        lines.add("DRIVERADIO 0.18 / METADATI DA FILE");
+        lines.add("DRIVERADIO 0.19 / METADATI DA FILE");
         lines.add("Android SDK " + Build.VERSION.SDK_INT + " · " + Build.HARDWARE);
         lines.addAll(packageSummary);
         lines.add("Interfacce trovate: " + info.methods.size());
@@ -715,13 +759,13 @@ public class MainActivity extends Activity {
         }
         if (startup) {
             lines = new ArrayList<>();
-            lines.add("DriveRadio 0.18 · SDK " + Build.VERSION.SDK_INT);
+            lines.add("DriveRadio 0.19 · SDK " + Build.VERSION.SDK_INT);
             lines.addAll(packageSummary);
             lines.addAll(AudioRouteReport.summarize(info));
             try {
-                File saved = new File(getFilesDir(), "audio-route-report-0.18.txt");
+                File saved = new File(getFilesDir(), "audio-route-report-0.19.txt");
                 try (Writer writer = new OutputStreamWriter(new FileOutputStream(saved), "UTF-8")) {
-                    writer.write("DriveRadio 0.18 - dettagli sorgente FM\n");
+                    writer.write("DriveRadio 0.19 - dettagli sorgente FM\n");
                     for (String line : packageSummary) writer.write(line + "\n");
                     for (String line : AudioRouteReport.full(info)) writer.write(line + "\n");
                 }

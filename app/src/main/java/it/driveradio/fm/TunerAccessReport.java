@@ -29,7 +29,7 @@ final class TunerAccessReport {
         }
     }
     static Result inspect(Context context) {
-        StringBuilder report = new StringBuilder("DriveRadio FM 0.18 · Verifica preliminare sintonizzatore\n");
+        StringBuilder report = new StringBuilder("DriveRadio FM 0.19 · Verifica preliminare sintonizzatore\n");
         report.append("Android SDK: ").append(Build.VERSION.SDK_INT).append("\nABI supportate: ").append(Arrays.toString(Build.SUPPORTED_ABIS));
         report.append("\nUID DriveRadio: ").append(android.os.Process.myUid()).append('\n');
         String driver;

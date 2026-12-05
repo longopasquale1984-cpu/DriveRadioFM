@@ -6,10 +6,13 @@ source_dir = Path('app/src/main/java')
 for path in source_dir.rglob('*.java'):
     source = path.read_text()
     for pattern in [r'\b(?:startForegroundService|sendBroadcast|sendOrderedBroadcast|loadClass)\s*\(',
-                    r'\b(?:DexClassLoader|PathClassLoader|ProcessBuilder)\b',
+                    r'\b(?:DexClassLoader|PathClassLoader)\b',
                     r'Class\s*\.\s*forName\s*\(', r'Runtime\s*\.\s*getRuntime\s*\(',
                     r'System\s*\.\s*load(?:Library)?\s*\(']:
         if re.search(pattern, source): raise SystemExit(f'Forbidden vendor-control capability in {path}: {pattern}')
+    if re.search(r'\bProcessBuilder\b', source):
+        if path.name != 'RootAccessCheck.java' or re.findall(r'new ProcessBuilder\([^)]*\)\.start\(\)', source) != ['new ProcessBuilder(command, "-c", "/system/bin/id").start()']:
+            raise SystemExit(f'Unreviewed process execution in {path}')
     if (any(token in source for token in ['fmradio.freq.valid', 'fmradio.turnoff', 'fmradio.seek.next', 'fmradio.seek.previous']) and path.name != 'OriginalFmRequest.java'):
         raise SystemExit(f'FM command remains in {path}')
     if re.search(r'\bstartService\s*\(', source):
@@ -43,3 +46,12 @@ for capability in [r'\b(?:FileInputStream|FileOutputStream|RandomAccessFile)\s*\
 if set(re.findall(r'"(/dev/[^" ]+)"', probe)) != {'/dev/fm'}:
     raise SystemExit('Unexpected device path in tuner check')
 print('Passive tuner check: stat/access only, bounded APK header read, no device open or vendor execution')
+
+root_probe = (source_dir / 'it/driveradio/fm/RootAccessCheck.java').read_text()
+if 'String command = "su";' not in root_probe or 'for (String path : SU_PATHS)' not in root_probe:
+    raise SystemExit('Root check executable resolution changed')
+if re.search(r'getIntent|getStringExtra|System\.getenv|Runtime\.|\.command\s*\(', root_probe):
+    raise SystemExit('Root check must not accept dynamic commands')
+if 'RootCheckRunner.await(process, canceled, 20000L)' not in root_probe:
+    raise SystemExit('Root check requires reviewed timeout and cancellation')
+print('Root check capability: one fixed su identity command only, manual entry, timeout and no interactive input')
