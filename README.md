@@ -91,3 +91,12 @@ Preparazione: **Impostazioni → Prova FM indipendente → Apri impostazioni Jan
 DriveRadio non puo premere Arresto forzato o riavviare Android per conto dell utente: non possiede quei privilegi. Se il firmware riavvia Jancar indipendentemente da DriveRadio, la prova non viene presentata come valida. Il controllo si riferisce al pacchetto `com.jancar.radio`, non all assenza di tutti i servizi hardware di sistema. Non prova da solo l assenza di un processo condiviso o ogni forma di inizializzazione a livello firmware.
 
 La libreria proprietaria viene letta come file dal suo APK installato e caricata nel processo privato DriveRadio; non vengono avviati Application, Activity o Service dell app originale. Il test continua a richiedere conferma umana di ascolto/cambio frequenza e non abilita automaticamente una modalita indipendente permanente. Tutti i limiti driver e la durata della 0.20 restano validi.
+
+
+## 0.22 — Prova dopo arresto, senza ciclo di riavvio
+
+Il riavvio richiesto dalla 0.21 poteva riattivare Jancar e azzerare la preparazione, creando un ciclo. La 0.22 consente la **prova dopo arresto forzato nello stesso boot**: Impostazioni → Prova FM diretta → Apri impostazioni Jancar → Forza interruzione, poi tornare in DriveRadio e avviare la prova senza riavviare Android. Se Jancar risulta gia arrestata, viene proposta direttamente la frequenza.
+
+FLAG_STOPPED rimane obbligatorio prima, durante e dopo; un errore nel leggere lo stato e trattato come mancata conferma, non come successo. Il contatore di boot e informativo: mancante, uguale o inferiore non blocca un pacchetto arrestato. I report distinguono il test dopo arresto da quello con un riavvio osservato. Entrambi mantengono il limite esplicito: **non dimostrano l avvio autonomo completo o l assenza di inizializzazione precedente a livello hardware/firmware**.
+
+Restano invariati l assenza di avvio automatico OEM, il divieto di comandi/bind OEM nella sessione diretta, l invalidazione quando Jancar torna attiva, il processo privato da 20 secondi, l hash e i limiti del driver e il ripristino del solo bypass senza rilanciare Jancar. Il test richiede ancora verifica umana dell ascolto/cambio frequenza e non abilita automaticamente un backend indipendente permanente.

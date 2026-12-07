@@ -32,6 +32,7 @@ public final class DirectFmTrialActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         if (!ColdTrialPreparation.ready(this)) { setResult(RESULT_CANCELED); finish(); return; }
+        log("Prova dopo arresto forzato: avvio autonomo completo non verificato.");
         log(ColdTrialPreparation.evidence(this));
         frequency = getIntent().getIntExtra("frequency", 0);
         try { DirectTrialPolicy.validateFrequency(frequency); }
@@ -39,7 +40,7 @@ public final class DirectFmTrialActivity extends Activity {
         priorBypass = getIntent().getBooleanExtra("priorBypass", false);
         audio = (AudioManager)getSystemService(AUDIO_SERVICE);
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(1); panel.setPadding(24,16,24,16); panel.setBackgroundColor(0xff101924);
-        TextView title = text("Prova ascolto FM diretto", 24); panel.addView(title);
+        TextView title = text("Prova ascolto FM dopo arresto", 24); panel.addView(title);
         panel.addView(text("Jancar deve restare in arresto forzato. Prova a cambiare frequenza e verifica ascoltando. Al termine Jancar non viene riavviata.", 16));
         value = text("", 34); panel.addView(value); updateFrequency();
         status = text("Preparazione driver…", 17); panel.addView(status);
@@ -133,7 +134,7 @@ public final class DirectFmTrialActivity extends Activity {
         if (finished) return; finished=true; log(reason);
         boolean valid = ColdTrialPreparation.ready(this);
         log(ColdTrialPreparation.evidence(this));
-        if (!valid) log("PROVA INVALIDATA: stato Jancar/riavvio non valido");
+        if (!valid) log("PROVA INVALIDATA: Jancar non risulta piu arrestata");
         Intent result = new Intent().putExtra("audible", audible && valid).putExtra("report", report());
         setResult(RESULT_OK,result); finish();
         ui.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()),250);

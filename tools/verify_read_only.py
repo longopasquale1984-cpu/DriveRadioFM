@@ -95,4 +95,10 @@ if 'sendOriginalCommand' in start_trial or 'lastReadKhz' in start_trial or 'Cold
     raise SystemExit('Cold trial must not rely on an OEM service or frequency read')
 if trial_source.count('ColdTrialPreparation.ready(this)') < 2 or 'ColdTrialPreparation.stopped(DirectFmTrialActivity.this)' not in trial_source:
     raise SystemExit('Cold state must be checked before, during and after trial')
-print('Cold-start isolation verified: manual-only OEM startup, no OEM command/bind in cold session, no OEM recovery, stopped+reboot preconditions')
+print('Stopped-app trial verified: manual-only OEM startup, no OEM command/bind, no OEM recovery, stopped status mandatory; reboot is informational')
+
+preparation_source = (source_dir / 'it/driveradio/fm/ColdTrialPreparation.java').read_text()
+if 'state(context) != ColdTrialGate.State.NOT_STOPPED' not in preparation_source:
+    raise SystemExit('Post-stop readiness must not require a reboot')
+if "non dimostra l'avvio autonomo" not in (source_dir / 'it/driveradio/fm/ColdTrialGate.java').read_text():
+    raise SystemExit('Post-stop test must retain the independent-startup limitation')

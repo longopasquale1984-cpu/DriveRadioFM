@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(0xff101924);
         LinearLayout screen = new LinearLayout(this); screen.setOrientation(1);
         screen.setPadding(20, 12, 20, 12); screen.setBackgroundColor(0xff101924); setContentView(screen);
-        TextView title = label("DriveRadio FM 0.21 — Frequenza sincronizzata", 24); screen.addView(title);
+        TextView title = label("DriveRadio FM 0.22 — Frequenza sincronizzata", 24); screen.addView(title);
         LinearLayout shortcuts = new LinearLayout(this); screen.addView(shortcuts);
         activateFm = new Button(this); activateFm.setText("Avvia Jancar manualmente"); shortcuts.addView(activateFm, new LinearLayout.LayoutParams(0, -2, 1));
         activateFm.setOnClickListener(v -> activateOriginalRadio());
@@ -137,7 +137,7 @@ public class MainActivity extends Activity {
             try {
                 ArrayList<String> loaded = new ArrayList<>();
                 StringBuilder chunk = new StringBuilder(); int rows = 0;
-                try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(new File(getFilesDir(), "audio-route-report-0.21.txt")), "UTF-8"))) {
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(new File(getFilesDir(), "audio-route-report-0.22.txt")), "UTF-8"))) {
                     String line;
                     while ((line = reader.readLine()) != null) {
                         chunk.append(line).append('\n');
@@ -156,7 +156,7 @@ public class MainActivity extends Activity {
             && ColdTrialPreparation.boot(this) >= 0 && state.getInt("assisted.boot", -1) == ColdTrialPreparation.boot(this);
         if (state != null && assistedSession) awaitingOriginalReturn = state.getBoolean("awaitingOriginalReturn", false);
         if (state != null && state.getStringArrayList("pages") != null) { pages = state.getStringArrayList("pages"); page = state.getInt("page", 0); }
-        if (pages.isEmpty()) pages.add("DriveRadio FM: avvio indipendente di prova. Nessun avvio automatico Jancar. Apri Impostazioni > Prova FM indipendente. L avvio assistito precedente resta disponibile soltanto su richiesta manuale.");
+        if (pages.isEmpty()) pages.add("DriveRadio FM: avvio indipendente di prova. Nessun avvio automatico Jancar. Apri Impostazioni > Prova FM diretta. L avvio assistito precedente resta disponibile soltanto su richiesta manuale.");
         render();
         installPremiumInterface(screen);
         if (state != null && assistedSession) {
@@ -209,10 +209,8 @@ public class MainActivity extends Activity {
             if (SystemClock.elapsedRealtime() < seekingUntil && lastReadKhz != null && lastReadKhz == seekingFrom) status = "Ricerca stazione…";
             if (!assistedSession) {
                 ColdTrialGate.State preparation = ColdTrialPreparation.state(this);
-                status = preparation == ColdTrialGate.State.READY ? "Pronta prova FM indipendente · Impostazioni"
-                    : preparation == ColdTrialGate.State.NEED_RESTART ? "Jancar arrestata · Riavvia completamente Android"
-                    : preparation == ColdTrialGate.State.NOT_STOPPED ? "Prepara prova indipendente · Impostazioni"
-                    : "Riavvio Android non verificabile · Impostazioni";
+                status = preparation == ColdTrialGate.State.NOT_STOPPED ? "Arresta Jancar per la prova · Impostazioni"
+                    : "Jancar arrestata · Prova FM diretta pronta";
             }
             state.put("status", status);
             org.json.JSONArray list = new org.json.JSONArray();
@@ -226,7 +224,7 @@ public class MainActivity extends Activity {
         if (action.equals("exit")) { exitAndStopFm(); return; }
         if (action.equals("settings")) { showPremiumSettings(); return; }
         if (action.equals("updates")) { showUpdateMenu(); return; }
-        if (!assistedSession) { Toast.makeText(this,"Usa Impostazioni > Prova FM indipendente",Toast.LENGTH_LONG).show(); return; }
+        if (!assistedSession) { Toast.makeText(this,"Usa Impostazioni > Prova FM diretta",Toast.LENGTH_LONG).show(); return; }
         if (running || exporting || liveBusy || assisted.pending) { Toast.makeText(this, "Attendi la fine dell’operazione", Toast.LENGTH_SHORT).show(); return; }
         try {
             switch (action) {
@@ -252,7 +250,7 @@ public class MainActivity extends Activity {
     }
     private void showPremiumSettings() {
         new AlertDialog.Builder(this).setTitle("DriveRadio FM")
-            .setItems(new String[]{"Avvia Jancar manualmente", "Inserisci frequenza", "Modifica un preferito", "Esporta file Jancar", "Diagnostica", "Verifica accesso sintonizzatore", "Verifica root", "Prova FM indipendente", "Informazioni"}, (d, which) -> {
+            .setItems(new String[]{"Avvia Jancar manualmente", "Inserisci frequenza", "Modifica un preferito", "Esporta file Jancar", "Diagnostica", "Verifica accesso sintonizzatore", "Verifica root", "Prova FM diretta", "Informazioni"}, (d, which) -> {
                 if (which == 0) activateOriginalRadio();
                 else if (which == 1) showTuneDialog();
                 else if (which == 2) choosePresetToEdit();
@@ -261,8 +259,8 @@ public class MainActivity extends Activity {
                 else if (which == 5) showTunerAccessCheck();
                 else if (which == 6) showRootCheck();
                 else if (which == 7) startDirectTrial();
-                else new AlertDialog.Builder(this).setTitle("DriveRadio FM 0.21")
-                    .setMessage("Avvio automatico Jancar disattivato. La prova indipendente richiede arresto forzato Jancar osservato da DriveRadio e un riavvio completo Android successivo. L avvio assistito e disponibile solo premendo Avvia Jancar manualmente. I 12 preferiti restano salvati.")
+                else new AlertDialog.Builder(this).setTitle("DriveRadio FM 0.22")
+                    .setMessage("Avvio automatico Jancar disattivato. La prova diretta richiede solo l arresto forzato Jancar osservato da DriveRadio, senza riavvio Android. Un esito positivo non dimostra ancora l avvio autonomo completo. L avvio assistito e disponibile solo premendo Avvia Jancar manualmente. I 12 preferiti restano salvati.")
                     .setPositiveButton("OK", null).show();
             }).setNegativeButton("Chiudi", null).show();
     }
@@ -271,18 +269,14 @@ public class MainActivity extends Activity {
     private void startDirectTrial() {
         if (assistedSession) {
             new AlertDialog.Builder(this).setTitle("Sessione assistita attiva")
-                .setMessage("Chiudi DriveRadio e riaprila. Poi prepara l'arresto forzato e il riavvio completo: questa sessione ha gia avviato Jancar.")
+                .setMessage("Chiudi DriveRadio e riaprila. Poi arresta Jancar dalle impostazioni Android e torna qui, senza riavviare: questa sessione aveva avviato Jancar.")
                 .setPositiveButton("OK",null).show(); return;
         }
         ColdTrialPreparation.observe(this);
         ColdTrialGate.State preparation = ColdTrialPreparation.state(this);
-        if (preparation != ColdTrialGate.State.READY) {
-            String message = preparation == ColdTrialGate.State.NOT_STOPPED
-                ? "1. Premi Apri impostazioni Jancar e poi Arresto forzato (o Termina).\n2. Torna in DriveRadio: verra registrato l'arresto.\n3. Riavvia completamente Android, non solo il quadro auto o lo standby.\n4. Riapri DriveRadio e questa prova."
-                : preparation == ColdTrialGate.State.NEED_RESTART
-                ? "Arresto forzato Jancar registrato. Ora riavvia completamente Android, poi riapri DriveRadio e Prova FM indipendente. Non aprire la radio originale."
-                : "Non posso verificare il riavvio completo Android. La prova resta bloccata per evitare un risultato ambiguo.";
-            new AlertDialog.Builder(this).setTitle("Preparazione prova indipendente").setMessage(message)
+        if (preparation == ColdTrialGate.State.NOT_STOPPED) {
+            String message = "1. Premi Apri impostazioni Jancar.\n2. Premi Forza interruzione (o Arresto forzato/Termina) e conferma.\n3. Torna in DriveRadio e riapri Prova FM diretta.\nNon serve riavviare Android.";
+            new AlertDialog.Builder(this).setTitle("Arresta Jancar per la prova").setMessage(message)
                 .setPositiveButton("Chiudi",null).setNeutralButton("Apri impostazioni Jancar",(d,w) -> {
                     try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:com.jancar.radio"))); }
                     catch (Exception e) { Toast.makeText(this,"Apri Impostazioni Android > App > Radio > Arresto forzato",Toast.LENGTH_LONG).show(); }
@@ -292,7 +286,7 @@ public class MainActivity extends Activity {
         input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
         input.setText(FmFrequency.format(presets.getInt("trial.target", 105300) / 10));
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Frequenza della prova (MHz)").setView(input)
-            .setMessage("Jancar risulta in arresto forzato dopo un riavvio completo. La prova non avvia servizi Jancar e non li riavvia al termine.")
+            .setMessage("Jancar risulta arrestata. La prova tenta ascolto e cambio frequenza per 20 secondi senza avviare Jancar. Potrebbe restare una inizializzazione precedente: non dimostra ancora l avvio autonomo dopo accensione.")
             .setPositiveButton("Avvia prova",null).setNegativeButton("Annulla",null).create();
         dialog.setOnShowListener(v -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
             try {
@@ -326,9 +320,9 @@ public class MainActivity extends Activity {
         presets.edit().putBoolean("trial.reportPending", false).apply();
         final boolean audible = presets.getBoolean("trial.audible", false);
         final String report = presets.getString("trial.report", "Risultato non disponibile");
-        String summary = audible ? "Hai confermato ascolto e cambio frequenza durante la prova diretta. Serve ancora integrare e verificare il funzionamento completo, compresi i comandi al volante."
-            : "La prova non ha confermato l'ascolto FM indipendente. Jancar non e stata avviata da DriveRadio. Apri Dettagli per vedere dove si e fermata.";
-        new AlertDialog.Builder(this).setTitle("Risultato prova FM diretta").setMessage(summary)
+        String summary = audible ? "Hai confermato ascolto e cambio frequenza dopo l arresto forzato Jancar. Il risultato vale per questa sessione: potrebbe dipendere da inizializzazione precedente. L avvio autonomo completo non e dimostrato."
+            : "Ascolto e cambio frequenza dopo l'arresto non confermati. Jancar non e stata avviata da DriveRadio. Apri Dettagli per vedere dove si e fermata.";
+        new AlertDialog.Builder(this).setTitle("Risultato prova dopo arresto").setMessage(summary)
             .setPositiveButton("Chiudi", null).setNegativeButton("Copia risultato", (d,w) -> {
                 android.content.ClipboardManager clipboard = (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                 clipboard.setPrimaryClip(ClipData.newPlainText("Prova FM diretta", summary + "\n\n" + report));
@@ -467,7 +461,7 @@ public class MainActivity extends Activity {
         })); dialog.show();
     }
     private void requestSeek(boolean up) throws Exception {
-        if (!assistedSession) throw new IllegalStateException("Usa Prova FM indipendente");
+        if (!assistedSession) throw new IllegalStateException("Usa Prova FM diretta");
         if (lastReadKhz == null) throw new IllegalStateException("Attendi una frequenza FM valida");
         long now = SystemClock.elapsedRealtime(); if (now - lastSeekAt < 1000) return;
         Intent command = new Intent(up ? OriginalFmRequest.ACTION_SEEK_NEXT : OriginalFmRequest.ACTION_SEEK_PREVIOUS)
@@ -493,7 +487,7 @@ public class MainActivity extends Activity {
             String failure = null;
             try {
                 List<JancarExport.Source> files = new ArrayList<>(); Set<String> seen = new HashSet<>();
-                StringBuilder report = new StringBuilder("DriveRadio 0.21 - copia dei file installati. Nessun dato personale delle app incluso.\n");
+                StringBuilder report = new StringBuilder("DriveRadio 0.22 - copia dei file installati. Nessun dato personale delle app incluso.\n");
                 int library = 0;
                 for (String pkg : new String[]{"com.jancar.radio", "com.jancar.services"}) {
                     PackageInfo info = getPackageManager().getPackageInfo(pkg, PackageManager.GET_SHARED_LIBRARY_FILES);
@@ -843,7 +837,7 @@ public class MainActivity extends Activity {
         }
         ArrayList<String> lines = new ArrayList<>();
         if (!startup) {
-        lines.add("DRIVERADIO 0.21 / METADATI DA FILE");
+        lines.add("DRIVERADIO 0.22 / METADATI DA FILE");
         lines.add("Android SDK " + Build.VERSION.SDK_INT + " · " + Build.HARDWARE);
         lines.addAll(packageSummary);
         lines.add("Interfacce trovate: " + info.methods.size());
@@ -865,13 +859,13 @@ public class MainActivity extends Activity {
         }
         if (startup) {
             lines = new ArrayList<>();
-            lines.add("DriveRadio 0.21 · SDK " + Build.VERSION.SDK_INT);
+            lines.add("DriveRadio 0.22 · SDK " + Build.VERSION.SDK_INT);
             lines.addAll(packageSummary);
             lines.addAll(AudioRouteReport.summarize(info));
             try {
-                File saved = new File(getFilesDir(), "audio-route-report-0.21.txt");
+                File saved = new File(getFilesDir(), "audio-route-report-0.22.txt");
                 try (Writer writer = new OutputStreamWriter(new FileOutputStream(saved), "UTF-8")) {
-                    writer.write("DriveRadio 0.21 - dettagli sorgente FM\n");
+                    writer.write("DriveRadio 0.22 - dettagli sorgente FM\n");
                     for (String line : packageSummary) writer.write(line + "\n");
                     for (String line : AudioRouteReport.full(info)) writer.write(line + "\n");
                 }
@@ -907,7 +901,7 @@ public class MainActivity extends Activity {
     }
     private void readLiveFrequency() { requestFrequency(null); }
     private void requestFrequency(final Integer targetKhz) {
-        if (!assistedSession) { Toast.makeText(this,"Usa Impostazioni > Prova FM indipendente",Toast.LENGTH_LONG).show(); return; }
+        if (!assistedSession) { Toast.makeText(this,"Usa Impostazioni > Prova FM diretta",Toast.LENGTH_LONG).show(); return; }
         if (running || liveBusy) return;
         if (liveWorkerActive.get()) {
             liveStatus.setText("La precedente chiamata al servizio non è ancora terminata. Nessuna nuova richiesta inviata."); return;

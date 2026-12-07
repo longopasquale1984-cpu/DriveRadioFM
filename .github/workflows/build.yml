@@ -1,7 +1,7 @@
 name: Build and publish signed APK
 on:
   push:
-    branches: [main, cold/0.21]
+    branches: [main, stopped/0.22]
   workflow_dispatch:
 permissions:
   contents: write
@@ -79,7 +79,7 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP/direct-tests" app/src/main/java/it/driveradio/fm/DirectTrialPolicy.java tests/it/driveradio/fm/DirectTrialPolicyTest.java
           java -cp "$RUNNER_TEMP/direct-tests" it.driveradio.fm.DirectTrialPolicyTest
-      - name: Verify cold-trial prerequisites and entry-point guards
+      - name: Verify stopped-app trial prerequisites and entry-point guards
         run: |
           javac -d "$RUNNER_TEMP/cold-tests" app/src/main/java/it/driveradio/fm/ColdTrialGate.java tests/it/driveradio/fm/ColdTrialGateTest.java
           java -cp "$RUNNER_TEMP/cold-tests" it.driveradio.fm.ColdTrialGateTest
@@ -116,7 +116,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v$VERSION"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Corretta la prova indipendente: nessun avvio automatico Jancar, nessun bind o comando OEM nella sessione indipendente, nessun riavvio Jancar al termine. Preparazione guidata con collegamento alle impostazioni Android: Arresto forzato resta un azione manuale. DriveRadio osserva FLAG_STOPPED, registra il boot e richiede un successivo riavvio completo Android prima della prova; la riattivazione Jancar invalida il risultato. Frequenza inserita dall utente senza letture dal servizio originale. La libreria resta letta dall APK installato e verificata con hash, senza avviare il processo originale. Avvio assistito disponibile soltanto con pulsante manuale esplicito. Questa e ancora una prova limitata di 20 secondi, non un backend indipendente completo. Preferiti preservati. Test e firma verificati."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Rimossa la richiesta di riavvio che bloccava la prova: basta Forza interruzione su Jancar e tornare in DriveRadio. Il test continua a richiedere FLAG_STOPPED prima, durante e dopo e si invalida se Jancar viene riattivata. Il contatore di boot e ora solo informativo: stesso boot o valore non disponibile non bloccano. L esito e dichiarato prova di ascolto e sintonia dopo arresto, non prova di avvio autonomo completo o isolamento del firmware. Nessun avvio Jancar automatico prima o dopo. Durata, processo privato, hash driver, limiti FM, ripristino bypass, grafica e preferiti preservati. Test automatici e firma verificati; ascolto reale ancora da verificare sul dispositivo."
           gh release upload "$TAG" "DriveRadioFM-$VERSION.apk" "DriveRadioFM-$VERSION.apk.sha256" --clobber
           gh release edit "$TAG" --latest
       - name: Remove temporary signing material

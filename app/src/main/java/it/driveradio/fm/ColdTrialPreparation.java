@@ -24,9 +24,9 @@ final class ColdTrialPreparation {
     static ColdTrialGate.State state(Context context) {
         return ColdTrialGate.state(stopped(context), prefs(context).getInt("stopped.boot",-1), boot(context));
     }
-    static boolean ready(Context context) { return state(context) == ColdTrialGate.State.READY; }
+    static boolean ready(Context context) { return state(context) != ColdTrialGate.State.NOT_STOPPED; }
     static String evidence(Context context) {
         return "FLAG_STOPPED Jancar=" + stopped(context) + "\nBoot osservato con Jancar arrestata=" + prefs(context).getInt("stopped.boot",-1)
-            + "\nBoot attuale=" + boot(context) + "\nEsito preparazione=" + state(context);
+            + "\nBoot attuale=" + boot(context) + "\nEsito preparazione=" + state(context) + "\n" + ColdTrialGate.qualification(state(context));
     }
 }
