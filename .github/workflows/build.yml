@@ -1,7 +1,7 @@
 name: Build and publish signed APK
 on:
   push:
-    branches: [main, root/0.19]
+    branches: [main, direct/0.20]
   workflow_dispatch:
 permissions:
   contents: write
@@ -75,6 +75,10 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP/root-tests" app/src/main/java/it/driveradio/fm/RootCheckRunner.java tests/it/driveradio/fm/RootCheckRunnerTest.java
           java -cp "$RUNNER_TEMP/root-tests" it.driveradio.fm.RootCheckRunnerTest
+      - name: Verify direct-trial frequency limits and driver pin
+        run: |
+          javac -d "$RUNNER_TEMP/direct-tests" app/src/main/java/it/driveradio/fm/DirectTrialPolicy.java tests/it/driveradio/fm/DirectTrialPolicyTest.java
+          java -cp "$RUNNER_TEMP/direct-tests" it.driveradio.fm.DirectTrialPolicyTest
       - name: Verify premium interface in Chromium
         run: |
           python3 -m pip install --quiet playwright==1.51.0
@@ -108,7 +112,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v$VERSION"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Aggiunta Verifica root nelle impostazioni: controllo manuale con il solo comando su -c /system/bin/id, massimo 20 secondi e annullamento. Root confermato soltanto con uscita corretta e UID 0 su stdout; app di gestione e file su da soli non costituiscono conferma. Nessuna installazione di root o modifica a firmware, sistema, MCU, CANBus o impostazioni FM. Mantiene il funzionamento della 0.18. DriveRadio non e ancora indipendente: il risultato serve a verificare le opzioni per il percorso audio. Test automatici con processi simulati e firma APK verificati."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Aggiunta Prova ascolto FM diretto: tentativo reale di apertura, accensione e sintonia del driver Rockchip, con bypass audio presente nel codice originale. Prova manuale di massimo 20 secondi in un processo privato separato; frequenze limitate alla banda FM. La libreria non viene distribuita: viene letta dall APK Jancar installato e caricata solo se corrisponde esattamente all hash della revisione esaminata. Nessun root, microfono, modifica MCU, CANBus, firmware o proprieta di sistema. Al termine vengono chiusi driver e bypass e richiesto il ritorno alla radio originale. Il bypass e un percorso alternativo, NON ancora verificato su questa autoradio: questa versione non dichiara un funzionamento indipendente completo. Funzioni e preferiti precedenti preservati. Test automatici e firma verificati; prova hardware affidata all utente."
           gh release upload "$TAG" "DriveRadioFM-$VERSION.apk" "DriveRadioFM-$VERSION.apk.sha256" --clobber
           gh release edit "$TAG" --latest
       - name: Remove temporary signing material

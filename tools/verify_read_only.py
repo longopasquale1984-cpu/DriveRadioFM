@@ -7,9 +7,11 @@ for path in source_dir.rglob('*.java'):
     source = path.read_text()
     for pattern in [r'\b(?:startForegroundService|sendBroadcast|sendOrderedBroadcast|loadClass)\s*\(',
                     r'\b(?:DexClassLoader|PathClassLoader)\b',
-                    r'Class\s*\.\s*forName\s*\(', r'Runtime\s*\.\s*getRuntime\s*\(',
-                    r'System\s*\.\s*load(?:Library)?\s*\(']:
+                    r'Class\s*\.\s*forName\s*\(', r'Runtime\s*\.\s*getRuntime\s*\(']:
         if re.search(pattern, source): raise SystemExit(f'Forbidden vendor-control capability in {path}: {pattern}')
+    if re.search(r'System\s*\.\s*load(?:Library)?\s*\(', source):
+        if path.name != 'RockchipDriverLoader.java' or re.findall(r'System\.load(?:Library)?\([^;]+;', source) != ['System.load(verified.getAbsolutePath());']:
+            raise SystemExit(f'Unreviewed native load in {path}')
     if re.search(r'\bProcessBuilder\b', source):
         if path.name != 'RootAccessCheck.java' or re.findall(r'new ProcessBuilder\([^)]*\)\.start\(\)', source) != ['new ProcessBuilder(command, "-c", "/system/bin/id").start()']:
             raise SystemExit(f'Unreviewed process execution in {path}')
@@ -55,3 +57,24 @@ if re.search(r'getIntent|getStringExtra|System\.getenv|Runtime\.|\.command\s*\('
 if 'RootCheckRunner.await(process, canceled, 20000L)' not in root_probe:
     raise SystemExit('Root check requires reviewed timeout and cancellation')
 print('Root check capability: one fixed su identity command only, manual entry, timeout and no interactive input')
+
+loader = (source_dir / 'it/driveradio/fm/RockchipDriverLoader.java').read_text()
+if 'DirectTrialPolicy.verify(bytes);' not in loader or 'verified.setReadOnly()' not in loader or 'context.getCodeCacheDir()' not in loader:
+    raise SystemExit('Direct trial requires a pinned private read-only driver')
+policy = (source_dir / 'it/driveradio/fm/DirectTrialPolicy.java').read_text()
+if 'dbb8cef65fedc5d746646ab9b4ae2085ec775cc76c6e1c645719584197b1e6a7' not in policy or 'TRIAL_MS = 20000' not in policy:
+    raise SystemExit('Reviewed driver or hardware trial duration changed')
+import xml.etree.ElementTree as ET
+ns = '{http://schemas.android.com/apk/res/android}'
+manifest_root = ET.fromstring(manifest)
+trial = [e for e in manifest_root.iter('activity') if e.get(ns + 'name') == '.DirectFmTrialActivity']
+if len(trial) != 1 or trial[0].get(ns+'exported') != 'false' or trial[0].get(ns+'process') != ':fmtrial':
+    raise SystemExit('Direct trial requires a non-exported private process')
+if any(e.get(ns+'name') in ['android.permission.RECORD_AUDIO', 'android.permission.CAPTURE_AUDIO_OUTPUT'] for e in manifest_root.iter('uses-permission')):
+    raise SystemExit('Trial must not request microphone or capture permissions')
+trial_source = (source_dir / 'it/driveradio/fm/DirectFmTrialActivity.java').read_text()
+if re.search(r'AudioRecord|SystemProperties|setRadioArea|\.seek\(', trial_source):
+    raise SystemExit('Unexpected capture, system-property or region/scan control in trial')
+if 'DirectTrialPolicy.TRIAL_MS' not in trial_source or 'android.os.Process.killProcess(android.os.Process.myPid())' not in trial_source:
+    raise SystemExit('Trial needs a bounded lifetime and private-process recovery')
+print('Direct trial constrained: pinned installed driver, FM bounds, 20-second private process, no microphone, root or firmware commands')

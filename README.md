@@ -67,3 +67,16 @@ Aprire **Impostazioni → Verifica root**. Il controllo si avvia solo da questo 
 Root viene confermato soltanto se il comando termina con codice 0 e restituisce `uid=0` su stdout. Presenza di Magisk/SuperSU, esistenza di su, errori, timeout o una risposta con altro UID non confermano il root; neppure l assenza di tali indizi prova che il dispositivo non abbia root. Output limitato a 2048 byte per canale. Il risultato si puo copiare o visualizzare nei dettagli.
 
 La verifica non apre il driver FM e non prova l audio indipendente. Tutte le funzioni della 0.18 rimangono disponibili. I test usano processi simulati: non eseguono su sulla macchina di compilazione.
+
+
+## 0.20 — Prova reale di ascolto senza root
+
+**Impostazioni → Prova ascolto FM diretto** arresta FM mediante la richiesta OEM gia verificata, attende 1,2 secondi, e tenta realmente apertura/accensione/sintonia tramite i simboli JNI `RkFMJni` della libreria installata. Richiede il permesso normale `MODIFY_AUDIO_SETTINGS`; non richiede microfono o root e non esegue AudioRecord.
+
+La libreria proprietaria **non e inclusa nel progetto o APK**: viene letta soltanto dall APK `com.jancar.radio` installato, ARM 32 bit, dimensione 26172 byte e SHA256 `dbb8cef65fedc5d746646ab9b4ae2085ec775cc76c6e1c645719584197b1e6a7`. Versioni diverse sono rifiutate. I byte sono copiati nella cache privata, resi di sola lettura, caricati e rimossi dal filesystem.
+
+Il tentativo audio usa esclusivamente il ramo bypass `HDMIin_enable=true/false` presente in `RKAudioStream._start/stop`. Nel file originale esaminato la selezione corrente e fissata al ramo 6, che usa CAMCORDER e proprieta di sistema: la presenza del ramo bypass **non dimostra** che sia utilizzabile su questa autoradio. La prova verifica questa possibilita senza duplicare il ramo di acquisizione CAMCORDER, senza leggere il microfono e senza modificare proprieta di sistema. L accettazione di una chiamata al driver non dimostra l ascolto: la schermata chiede conferma all utente solo dopo almeno un cambio frequenza.
+
+La prova dura al massimo 20 secondi, in un Activity non esportata e in un processo privato separato. Stop/uscita/perdita focus avviano il ripristino; se il codice nativo non risponde, dopo 3 secondi viene terminato soltanto il processo privato. Main attende che quel processo termini, ripristina il bypass precedente e richiede l avvio assistito originale. Il risultato rimane disponibile nel rapporto; nessuna modalita indipendente permanente viene abilitata automaticamente. Non viene verificata l effettiva esclusivita del driver rispetto al processo Jancar ancora residente, ne la gestione dei comandi al volante.
+
+La 0.20 non e dichiarata una sostituzione completa della radio originale: fornisce un tentativo reale di sintonia/ascolto per verificare il percorso senza root, preservando il funzionamento precedente.

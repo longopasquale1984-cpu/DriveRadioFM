@@ -79,7 +79,7 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(0xff101924);
         LinearLayout screen = new LinearLayout(this); screen.setOrientation(1);
         screen.setPadding(20, 12, 20, 12); screen.setBackgroundColor(0xff101924); setContentView(screen);
-        TextView title = label("DriveRadio FM 0.19 — Frequenza sincronizzata", 24); screen.addView(title);
+        TextView title = label("DriveRadio FM 0.20 — Frequenza sincronizzata", 24); screen.addView(title);
         LinearLayout shortcuts = new LinearLayout(this); screen.addView(shortcuts);
         activateFm = new Button(this); activateFm.setText("Riavvia FM assistito"); shortcuts.addView(activateFm, new LinearLayout.LayoutParams(0, -2, 1));
         activateFm.setOnClickListener(v -> activateOriginalRadio());
@@ -137,7 +137,7 @@ public class MainActivity extends Activity {
             try {
                 ArrayList<String> loaded = new ArrayList<>();
                 StringBuilder chunk = new StringBuilder(); int rows = 0;
-                try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(new File(getFilesDir(), "audio-route-report-0.19.txt")), "UTF-8"))) {
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(new File(getFilesDir(), "audio-route-report-0.20.txt")), "UTF-8"))) {
                     String line;
                     while ((line = reader.readLine()) != null) {
                         chunk.append(line).append('\n');
@@ -162,7 +162,7 @@ public class MainActivity extends Activity {
             assisted.claimed = state.getBoolean("assisted.claimed", false);
             assisted.dueAt = state.getLong("assisted.dueAt", 0);
             if (assisted.pending && !assisted.claimed) scheduleAssistedReturn();
-        } else if (!getIntent().getBooleanExtra(RETURN_FROM_RADIO, false)) {
+        } else if (!getIntent().getBooleanExtra(RETURN_FROM_RADIO, false) && !presets.getBoolean("trial.pending", false)) {
             automaticStart = () -> { if (resumed && !exiting && !isFinishing()) activateOriginalRadio(); };
             liveHandler.postDelayed(automaticStart, 350);
         }
@@ -245,7 +245,7 @@ public class MainActivity extends Activity {
     }
     private void showPremiumSettings() {
         new AlertDialog.Builder(this).setTitle("DriveRadio FM")
-            .setItems(new String[]{"Riavvia FM assistito", "Inserisci frequenza", "Modifica un preferito", "Esporta file Jancar", "Diagnostica", "Verifica accesso sintonizzatore", "Verifica root", "Informazioni"}, (d, which) -> {
+            .setItems(new String[]{"Riavvia FM assistito", "Inserisci frequenza", "Modifica un preferito", "Esporta file Jancar", "Diagnostica", "Verifica accesso sintonizzatore", "Verifica root", "Prova ascolto FM diretto", "Informazioni"}, (d, which) -> {
                 if (which == 0) activateOriginalRadio();
                 else if (which == 1) showTuneDialog();
                 else if (which == 2) choosePresetToEdit();
@@ -253,10 +253,68 @@ public class MainActivity extends Activity {
                 else if (which == 4) showTechnical(true);
                 else if (which == 5) showTunerAccessCheck();
                 else if (which == 6) showRootCheck();
-                else new AlertDialog.Builder(this).setTitle("DriveRadio FM 0.19")
+                else if (which == 7) startDirectTrial();
+                else new AlertDialog.Builder(this).setTitle("DriveRadio FM 0.20")
                     .setMessage("Interfaccia FM con 12 preferiti locali e frequenza sincronizzata. All’apertura la radio Jancar compare brevemente per inizializzare l’audio. Home lascia l’ascolto attivo; Esci o Indietro fermano FM. I nomi e i loghi sono assegnati ai preferiti: non è riconoscimento automatico RDS.")
                     .setPositiveButton("OK", null).show();
             }).setNegativeButton("Chiudi", null).show();
+    }
+    private static final int DIRECT_TRIAL = 141;
+    private boolean trialRecoveryScheduled;
+    private void startDirectTrial() {
+        if (running || exporting || liveBusy || liveWorkerActive.get() || assisted.pending || presets.getBoolean("trial.pending", false)) {
+            Toast.makeText(this, "Attendi la fine dell’operazione", Toast.LENGTH_SHORT).show(); return;
+        }
+        if (lastReadKhz == null) { Toast.makeText(this, "Attendi una frequenza FM valida", Toast.LENGTH_LONG).show(); return; }
+        try {
+            DirectTrialPolicy.validateFrequency(lastReadKhz);
+            boolean prior = TrialAudioRoute.current(this);
+            presets.edit().putBoolean("trial.priorBypass", prior).apply();
+            Intent stop = new Intent(OriginalFmRequest.ACTION_STOP).setComponent(new ComponentName(OriginalFmRequest.PACKAGE, OriginalFmRequest.SERVICE));
+            if (sendOriginalCommand(stop) == null) throw new IllegalStateException("Stop della radio originale non disponibile");
+            presets.edit().putBoolean("trial.pending", true).putBoolean("trial.priorBypass", prior).apply();
+            liveHandler.removeCallbacks(monitorTick); stopFrequencyMonitorConnection();
+            Intent test = new Intent(this, DirectFmTrialActivity.class).putExtra("frequency", lastReadKhz.intValue()).putExtra("priorBypass", prior);
+            startActivityForResult(test, DIRECT_TRIAL);
+        } catch (Exception failure) {
+            presets.edit().putBoolean("trial.pending", true).putBoolean("trial.reportPending", true)
+                .putBoolean("trial.audible", false).putString("trial.report", "Avvio prova: " + failure.getMessage()).apply();
+            recoverDirectTrial();
+        }
+    }
+    private void recoverDirectTrial() {
+        if (trialRecoveryScheduled || !presets.getBoolean("trial.pending", false)) return;
+        trialRecoveryScheduled = true;
+        if (automaticStart != null) liveHandler.removeCallbacks(automaticStart);
+        liveHandler.removeCallbacks(monitorTick); stopFrequencyMonitorConnection();
+        // The private child terminates 250 ms after returning. Restore only after it has gone.
+        liveHandler.postDelayed(() -> {
+            trialRecoveryScheduled = false;
+            if (!resumed || exiting || isFinishing()) return;
+            if (liveBusy || running || exporting || liveWorkerActive.get() || assisted.pending) { recoverDirectTrial(); return; }
+            try { TrialAudioRoute.apply(this, presets.getBoolean("trial.priorBypass", false)); }
+            catch (Exception failure) { Toast.makeText(this, "Ripristino audio: " + failure.getMessage(), Toast.LENGTH_LONG).show(); }
+            presets.edit().putBoolean("trial.pending", false).apply();
+            activateOriginalRadio();
+        }, 800);
+    }
+    private void showDirectTrialResult() {
+        if (!presets.getBoolean("trial.reportPending", false)) return;
+        presets.edit().putBoolean("trial.reportPending", false).apply();
+        final boolean audible = presets.getBoolean("trial.audible", false);
+        final String report = presets.getString("trial.report", "Risultato non disponibile");
+        String summary = audible ? "Hai confermato ascolto e cambio frequenza durante la prova diretta. Serve ancora integrare e verificare il funzionamento completo, compresi i comandi al volante."
+            : "La prova non ha confermato l'ascolto FM indipendente. Il funzionamento abituale e' stato richiesto nuovamente. Apri Dettagli per vedere il punto in cui la prova si e' fermata.";
+        new AlertDialog.Builder(this).setTitle("Risultato prova FM diretta").setMessage(summary)
+            .setPositiveButton("Chiudi", null).setNegativeButton("Copia risultato", (d,w) -> {
+                android.content.ClipboardManager clipboard = (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                clipboard.setPrimaryClip(ClipData.newPlainText("Prova FM diretta", summary + "\n\n" + report));
+                Toast.makeText(this, "Risultato copiato", Toast.LENGTH_SHORT).show();
+            }).setNeutralButton("Dettagli", (d,w) -> {
+                TextView text = label(report,14); text.setTextIsSelectable(true); text.setPadding(24,16,24,16);
+                ScrollView scroll = new ScrollView(this); scroll.addView(text);
+                new AlertDialog.Builder(this).setTitle("Dettagli prova diretta").setView(scroll).setPositiveButton("Chiudi",null).show();
+            }).show();
     }
     private java.util.concurrent.atomic.AtomicBoolean rootCancellation;
     private ProgressDialog rootProgress;
@@ -396,6 +454,14 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == DIRECT_TRIAL) {
+            boolean audible = resultCode == RESULT_OK && data != null && data.getBooleanExtra("audible", false);
+            String report = data == null ? "Il processo di prova non ha restituito un risultato. Ripristino della radio originale richiesto." : data.getStringExtra("report");
+            presets.edit().putBoolean("trial.audible", audible).putBoolean("trial.reportPending", true)
+                .putString("trial.report", report == null ? "Nessun rapporto" : report).apply();
+            recoverDirectTrial(); return;
+        }
+
         if (requestCode != EXPORT_DOCUMENT || resultCode != RESULT_OK || data == null || data.getData() == null) return;
         final android.net.Uri destination = data.getData();
         exporting = true; exportFiles.setEnabled(false); exportFiles.setText("Copia file Jancar in corso…");
@@ -403,7 +469,7 @@ public class MainActivity extends Activity {
             String failure = null;
             try {
                 List<JancarExport.Source> files = new ArrayList<>(); Set<String> seen = new HashSet<>();
-                StringBuilder report = new StringBuilder("DriveRadio 0.19 - copia dei file installati. Nessun dato personale delle app incluso.\n");
+                StringBuilder report = new StringBuilder("DriveRadio 0.20 - copia dei file installati. Nessun dato personale delle app incluso.\n");
                 int library = 0;
                 for (String pkg : new String[]{"com.jancar.radio", "com.jancar.services"}) {
                     PackageInfo info = getPackageManager().getPackageInfo(pkg, PackageManager.GET_SHARED_LIBRARY_FILES);
@@ -466,6 +532,7 @@ public class MainActivity extends Activity {
             scheduleAssistedReturn();
         } catch (Exception e) {
             assisted.cancel(); awaitingOriginalReturn = false; activateFm.setEnabled(true);
+            liveHandler.postDelayed(() -> { if (resumed && !exiting) showDirectTrialResult(); }, 500);
             liveStatus.setText("Avvio FM non riuscito: " + e.getMessage());
         }
     }
@@ -494,6 +561,7 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); setIntent(intent); }
     @Override protected void onResume() {
         super.onResume(); resumed = true;
+        if (presets.getBoolean("trial.pending", false)) { recoverDirectTrial(); return; }
         monitorMetadataReady = false;
         liveHandler.removeCallbacks(monitorTick);
         // Delay the first read so the existing 350ms assisted launch is never blocked by monitoring.
@@ -502,6 +570,7 @@ public class MainActivity extends Activity {
             awaitingOriginalReturn = false; assisted.cancel();
             if (returnToDriveRadio != null) liveHandler.removeCallbacks(returnToDriveRadio);
             activateFm.setEnabled(true);
+            liveHandler.postDelayed(() -> { if (resumed && !exiting) showDirectTrialResult(); }, 500);
             liveStatus.setText("DriveRadio pronta. Verifica che si senta la radio e prova a cambiare frequenza. Home mantiene l’ascolto; Esci e ferma FM lo interrompe.");
 
         }
@@ -737,7 +806,7 @@ public class MainActivity extends Activity {
         }
         ArrayList<String> lines = new ArrayList<>();
         if (!startup) {
-        lines.add("DRIVERADIO 0.19 / METADATI DA FILE");
+        lines.add("DRIVERADIO 0.20 / METADATI DA FILE");
         lines.add("Android SDK " + Build.VERSION.SDK_INT + " · " + Build.HARDWARE);
         lines.addAll(packageSummary);
         lines.add("Interfacce trovate: " + info.methods.size());
@@ -759,13 +828,13 @@ public class MainActivity extends Activity {
         }
         if (startup) {
             lines = new ArrayList<>();
-            lines.add("DriveRadio 0.19 · SDK " + Build.VERSION.SDK_INT);
+            lines.add("DriveRadio 0.20 · SDK " + Build.VERSION.SDK_INT);
             lines.addAll(packageSummary);
             lines.addAll(AudioRouteReport.summarize(info));
             try {
-                File saved = new File(getFilesDir(), "audio-route-report-0.19.txt");
+                File saved = new File(getFilesDir(), "audio-route-report-0.20.txt");
                 try (Writer writer = new OutputStreamWriter(new FileOutputStream(saved), "UTF-8")) {
-                    writer.write("DriveRadio 0.19 - dettagli sorgente FM\n");
+                    writer.write("DriveRadio 0.20 - dettagli sorgente FM\n");
                     for (String line : packageSummary) writer.write(line + "\n");
                     for (String line : AudioRouteReport.full(info)) writer.write(line + "\n");
                 }
