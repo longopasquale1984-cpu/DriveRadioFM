@@ -78,3 +78,21 @@ if re.search(r'AudioRecord|SystemProperties|setRadioArea|\.seek\(', trial_source
 if 'DirectTrialPolicy.TRIAL_MS' not in trial_source or 'android.os.Process.killProcess(android.os.Process.myPid())' not in trial_source:
     raise SystemExit('Trial needs a bounded lifetime and private-process recovery')
 print('Direct trial constrained: pinned installed driver, FM bounds, 20-second private process, no microphone, root or firmware commands')
+
+main_source = (source_dir / 'it/driveradio/fm/MainActivity.java').read_text()
+if 'automaticStart' in main_source:
+    raise SystemExit('OEM automatic startup must remain removed')
+manual_starts = re.findall(r'activateOriginalRadio\(\)', main_source)
+if len(manual_starts) != 3 or 'activateFm.setOnClickListener(v -> activateOriginalRadio());' not in main_source or 'if (which == 0) activateOriginalRadio();' not in main_source:
+    raise SystemExit('Only two explicit manual OEM-start buttons are allowed')
+if 'if (!assistedSession) throw new SecurityException' not in main_source or 'if (!assistedSession) return;' not in main_source:
+    raise SystemExit('Cold session must block OEM commands and monitor binding')
+recover = main_source.split('private void recoverDirectTrial()',1)[1].split('private void showDirectTrialResult()',1)[0]
+if 'activateOriginalRadio' in recover or 'sendOriginalCommand' in recover:
+    raise SystemExit('Trial recovery must never start the OEM radio')
+start_trial = main_source.split('private void startDirectTrial()',1)[1].split('private void recoverDirectTrial()',1)[0]
+if 'sendOriginalCommand' in start_trial or 'lastReadKhz' in start_trial or 'ColdTrialPreparation.ready(this)' not in start_trial:
+    raise SystemExit('Cold trial must not rely on an OEM service or frequency read')
+if trial_source.count('ColdTrialPreparation.ready(this)') < 2 or 'ColdTrialPreparation.stopped(DirectFmTrialActivity.this)' not in trial_source:
+    raise SystemExit('Cold state must be checked before, during and after trial')
+print('Cold-start isolation verified: manual-only OEM startup, no OEM command/bind in cold session, no OEM recovery, stopped+reboot preconditions')

@@ -31,6 +31,8 @@ public final class DirectFmTrialActivity extends Activity {
     };
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        if (!ColdTrialPreparation.ready(this)) { setResult(RESULT_CANCELED); finish(); return; }
+        log(ColdTrialPreparation.evidence(this));
         frequency = getIntent().getIntExtra("frequency", 0);
         try { DirectTrialPolicy.validateFrequency(frequency); }
         catch (Exception e) { setResult(RESULT_CANCELED); finish(); return; }
@@ -38,7 +40,7 @@ public final class DirectFmTrialActivity extends Activity {
         audio = (AudioManager)getSystemService(AUDIO_SERVICE);
         LinearLayout panel = new LinearLayout(this); panel.setOrientation(1); panel.setPadding(24,16,24,16); panel.setBackgroundColor(0xff101924);
         TextView title = text("Prova ascolto FM diretto", 24); panel.addView(title);
-        panel.addView(text("La radio Jancar ha ricevuto lo stop. Prova a cambiare frequenza: si deve sentire cambiare davvero l'ascolto. Al termine viene ripristinata la radio abituale.", 16));
+        panel.addView(text("Jancar deve restare in arresto forzato. Prova a cambiare frequenza e verifica ascoltando. Al termine Jancar non viene riavviata.", 16));
         value = text("", 34); panel.addView(value); updateFrequency();
         status = text("Preparazione driver…", 17); panel.addView(status);
         time = text("Durata massima: 20 secondi", 15); panel.addView(time);
@@ -56,8 +58,7 @@ public final class DirectFmTrialActivity extends Activity {
         ui.post(tick);
         worker.execute(() -> {
             try {
-                // Let the known OEM asynchronous stop complete before touching the direct driver.
-                Thread.sleep(1200);
+                if (!ColdTrialPreparation.ready(this)) throw new IllegalStateException("Preparazione indipendente non valida");
                 if (stopping.get()) return;
                 log("Percorso: driver nativo ARM verificato + bypass Rockchip HDMIin_enable. Non e' il ramo CAMCORDER/proprieta di sistema.");
                 driver = RockchipDriverLoader.load(this); log("Driver verificato e caricato nel processo privato");
@@ -90,6 +91,7 @@ public final class DirectFmTrialActivity extends Activity {
     private final Runnable tick = new Runnable() {
         public void run() {
             if (stopping.get()) return;
+            if (!ColdTrialPreparation.stopped(DirectFmTrialActivity.this)) { stopTrial(false,"PROVA INVALIDATA: Jancar non risulta piu in arresto forzato"); return; }
             long left = deadline - SystemClock.elapsedRealtime();
             if (left <= 0) { stopTrial(false, "Tempo terminato: ascolto non confermato"); return; }
             time.setText("Tempo rimasto: " + ((left + 999)/1000) + " secondi"); ui.postDelayed(this,250);
@@ -129,7 +131,10 @@ public final class DirectFmTrialActivity extends Activity {
     private boolean finished;
     private void finishResult(boolean audible, String reason) {
         if (finished) return; finished=true; log(reason);
-        Intent result = new Intent().putExtra("audible", audible).putExtra("report", report());
+        boolean valid = ColdTrialPreparation.ready(this);
+        log(ColdTrialPreparation.evidence(this));
+        if (!valid) log("PROVA INVALIDATA: stato Jancar/riavvio non valido");
+        Intent result = new Intent().putExtra("audible", audible && valid).putExtra("report", report());
         setResult(RESULT_OK,result); finish();
         ui.postDelayed(() -> android.os.Process.killProcess(android.os.Process.myPid()),250);
     }

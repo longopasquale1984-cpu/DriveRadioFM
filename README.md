@@ -80,3 +80,14 @@ Il tentativo audio usa esclusivamente il ramo bypass `HDMIin_enable=true/false` 
 La prova dura al massimo 20 secondi, in un Activity non esportata e in un processo privato separato. Stop/uscita/perdita focus avviano il ripristino; se il codice nativo non risponde, dopo 3 secondi viene terminato soltanto il processo privato. Main attende che quel processo termini, ripristina il bypass precedente e richiede l avvio assistito originale. Il risultato rimane disponibile nel rapporto; nessuna modalita indipendente permanente viene abilitata automaticamente. Non viene verificata l effettiva esclusivita del driver rispetto al processo Jancar ancora residente, ne la gestione dei comandi al volante.
 
 La 0.20 non e dichiarata una sostituzione completa della radio originale: fornisce un tentativo reale di sintonia/ascolto per verificare il percorso senza root, preservando il funzionamento precedente.
+
+
+## 0.21 — Prova con Jancar arrestata e riavvio completo
+
+La 0.20 poteva essere influenzata dall inizializzazione precedente di Jancar. La 0.21 rimuove l avvio automatico originale e il ripristino automatico della radio originale al termine della prova. Nella sessione indipendente non esegue bind, letture Binder o richieste al servizio radio OEM. I comandi abituali restano disponibili solo dopo un avvio assistito richiesto manualmente; una nuova sessione si apre indipendente.
+
+Preparazione: **Impostazioni → Prova FM indipendente → Apri impostazioni Jancar → Arresto forzato**. Tornare in DriveRadio per registrare lo stato Android `FLAG_STOPPED`. Eseguire un riavvio completo Android, poi riaprire DriveRadio senza aprire Jancar e tornare alla prova. Non basta standby o spegnimento del quadro. La prova richiede che il contatore `boot_count` sia successivo a quello osservato con Jancar arrestata. Metadati mancanti, stesso boot o Jancar riattivata bloccano/invalidano la prova. Il processo di prova ricontrolla FLAG_STOPPED durante e alla fine, e Main verifica nuovamente il risultato.
+
+DriveRadio non puo premere Arresto forzato o riavviare Android per conto dell utente: non possiede quei privilegi. Se il firmware riavvia Jancar indipendentemente da DriveRadio, la prova non viene presentata come valida. Il controllo si riferisce al pacchetto `com.jancar.radio`, non all assenza di tutti i servizi hardware di sistema. Non prova da solo l assenza di un processo condiviso o ogni forma di inizializzazione a livello firmware.
+
+La libreria proprietaria viene letta come file dal suo APK installato e caricata nel processo privato DriveRadio; non vengono avviati Application, Activity o Service dell app originale. Il test continua a richiedere conferma umana di ascolto/cambio frequenza e non abilita automaticamente una modalita indipendente permanente. Tutti i limiti driver e la durata della 0.20 restano validi.

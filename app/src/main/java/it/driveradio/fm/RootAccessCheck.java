@@ -14,7 +14,7 @@ final class RootAccessCheck {
         Result(String summary, String details) { this.summary = summary; this.details = details; }
     }
     static Result inspect(Context context, AtomicBoolean canceled) {
-        StringBuilder details = new StringBuilder("DriveRadio FM 0.20 · Verifica root\n");
+        StringBuilder details = new StringBuilder("DriveRadio FM 0.21 · Verifica root\n");
         details.append("UID DriveRadio: ").append(android.os.Process.myUid()).append('\n');
         String[] packages = {"com.topjohnwu.magisk", "eu.chainfire.supersu", "com.noshufou.android.su", "com.koushikdutta.superuser"};
         String[] names = {"Magisk", "SuperSU", "Superuser", "Superuser Koush"};

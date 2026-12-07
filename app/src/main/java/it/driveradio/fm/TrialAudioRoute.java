@@ -8,7 +8,11 @@ final class TrialAudioRoute {
     static boolean current(Context context) {
         AudioManager audio = (AudioManager)context.getSystemService(Context.AUDIO_SERVICE);
         String value = audio.getParameters("HDMIin_enable");
-        return value != null && (value.contains("HDMIin_enable=true") || value.contains("HDMIin_enable=1"));
+        if (value != null) for (String part : value.split(";")) {
+            String entry = part.trim();
+            if (entry.equals("HDMIin_enable=true") || entry.equals("HDMIin_enable=1")) return true;
+        }
+        return false;
     }
     static void apply(Context context, boolean enable) {
         AudioManager audio = (AudioManager)context.getSystemService(Context.AUDIO_SERVICE);

@@ -1,7 +1,7 @@
 name: Build and publish signed APK
 on:
   push:
-    branches: [main, direct/0.20]
+    branches: [main, cold/0.21]
   workflow_dispatch:
 permissions:
   contents: write
@@ -79,6 +79,10 @@ jobs:
         run: |
           javac -d "$RUNNER_TEMP/direct-tests" app/src/main/java/it/driveradio/fm/DirectTrialPolicy.java tests/it/driveradio/fm/DirectTrialPolicyTest.java
           java -cp "$RUNNER_TEMP/direct-tests" it.driveradio.fm.DirectTrialPolicyTest
+      - name: Verify cold-trial prerequisites and entry-point guards
+        run: |
+          javac -d "$RUNNER_TEMP/cold-tests" app/src/main/java/it/driveradio/fm/ColdTrialGate.java tests/it/driveradio/fm/ColdTrialGateTest.java
+          java -cp "$RUNNER_TEMP/cold-tests" it.driveradio.fm.ColdTrialGateTest
       - name: Verify premium interface in Chromium
         run: |
           python3 -m pip install --quiet playwright==1.51.0
@@ -112,7 +116,7 @@ jobs:
         run: |
           set -euo pipefail
           TAG="v$VERSION"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Aggiunta Prova ascolto FM diretto: tentativo reale di apertura, accensione e sintonia del driver Rockchip, con bypass audio presente nel codice originale. Prova manuale di massimo 20 secondi in un processo privato separato; frequenze limitate alla banda FM. La libreria non viene distribuita: viene letta dall APK Jancar installato e caricata solo se corrisponde esattamente all hash della revisione esaminata. Nessun root, microfono, modifica MCU, CANBus, firmware o proprieta di sistema. Al termine vengono chiusi driver e bypass e richiesto il ritorno alla radio originale. Il bypass e un percorso alternativo, NON ancora verificato su questa autoradio: questa versione non dichiara un funzionamento indipendente completo. Funzioni e preferiti precedenti preservati. Test automatici e firma verificati; prova hardware affidata all utente."
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --target "$GITHUB_SHA" --title "DriveRadio FM $VERSION" --notes "Versione $VERSION (codice $CODE). Corretta la prova indipendente: nessun avvio automatico Jancar, nessun bind o comando OEM nella sessione indipendente, nessun riavvio Jancar al termine. Preparazione guidata con collegamento alle impostazioni Android: Arresto forzato resta un azione manuale. DriveRadio osserva FLAG_STOPPED, registra il boot e richiede un successivo riavvio completo Android prima della prova; la riattivazione Jancar invalida il risultato. Frequenza inserita dall utente senza letture dal servizio originale. La libreria resta letta dall APK installato e verificata con hash, senza avviare il processo originale. Avvio assistito disponibile soltanto con pulsante manuale esplicito. Questa e ancora una prova limitata di 20 secondi, non un backend indipendente completo. Preferiti preservati. Test e firma verificati."
           gh release upload "$TAG" "DriveRadioFM-$VERSION.apk" "DriveRadioFM-$VERSION.apk.sha256" --clobber
           gh release edit "$TAG" --latest
       - name: Remove temporary signing material
